@@ -1,0 +1,17 @@
+{
+  "name": "biodisplay-ws-security-tests",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Authorized WebSocket/Reverb security test suite for BioDisplayBackend (local Laragon only).",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node run.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "ws": "^8.18.0"
+  }
+}

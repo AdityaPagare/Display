@@ -1,0 +1,65 @@
+{
+  "ranAt": "2026-07-29T09:18:40.492Z",
+  "target": {
+    "app": "http://192.168.3.50:8000",
+    "reverb": "http://192.168.3.50:8080"
+  },
+  "results": [
+    {
+      "id": "TC-01",
+      "name": "WebSocket origin allow-list (config/reverb.php: allowed_origins)",
+      "status": "VULNERABLE",
+      "severity": "High",
+      "detail": "Handshake succeeded with a disallowed Origin header. allowed_origins is likely \"*\" or missing this origin was not enforced.",
+      "remediation": "Set reverb.apps.apps.*.allowed_origins to your real app origin(s), read from env, not \"*\"."
+    },
+    {
+      "id": "TC-02",
+      "name": "Private channel subscribe without any auth token",
+      "status": "SECURE",
+      "severity": "Critical",
+      "detail": "Subscription correctly rejected without auth."
+    },
+    {
+      "id": "TC-03",
+      "name": "routes/channels.php device.{deviceId} authorizer — cross-device access for any logged-in user",
+      "status": "ERROR",
+      "severity": "Critical",
+      "detail": "Login failed: GET / -> 500"
+    },
+    {
+      "id": "TC-04",
+      "name": "Full chain: subscribe to a foreign device channel using the auth from TC-03",
+      "status": "SKIPPED",
+      "severity": "Critical",
+      "detail": "Skipped because TC-03 did not yield a usable auth token."
+    },
+    {
+      "id": "TC-05",
+      "name": "Client-triggered event relay (config/reverb.php: accept_client_events_from)",
+      "status": "ERROR",
+      "severity": "High",
+      "detail": "register(bioagent-test-1785316681315) -> HTTP 500"
+    },
+    {
+      "id": "TC-06",
+      "name": "device-broadcasting-auth signed URL — device_id substitution (regression/baseline check)",
+      "status": "ERROR",
+      "severity": "Critical",
+      "detail": "register(bioagent-test-1785316681315) -> HTTP 500"
+    },
+    {
+      "id": "TC-07",
+      "name": "device-broadcasting-auth signature replay across a different socket_id",
+      "status": "ERROR",
+      "severity": "High",
+      "detail": "register(bioagent-test-1785316681315) -> HTTP 500"
+    }
+  ],
+  "counts": {
+    "VULNERABLE": 1,
+    "SECURE": 1,
+    "ERROR": 4,
+    "SKIPPED": 1
+  }
+}

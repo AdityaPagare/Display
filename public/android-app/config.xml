@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://yourdomain/BioDisplay" version="0.2.1" viewmodes="maximized">
+   <name>BioDisplay</name>
+   <icon src="icon.png"></icon>
+   <content src="index.html"></content>
+   <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"></feature>
+   <tizen:setting screen-orientation="landscape" context-menu="enable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"></tizen:setting>
+   <tizen:application id="5nHqkUWhlL.BioDisplay" package="5nHqkUWhlL" required_version="6.0"></tizen:application>
+
+   <!-- Required for internet/WebSocket access -->
+   <tizen:privilege name="http://tizen.org/privilege/internet"></tizen:privilege>
+   <tizen:privilege name="http://tizen.org/privilege/network.get"></tizen:privilege>
+
+   <!-- Required for hardware info (DUID, MAC, model, etc.) -->
+   <tizen:privilege name="http://tizen.org/privilege/systeminfo"></tizen:privilege>
+
+   <!-- Required for productinfo.getDuid() specifically -->
+   <tizen:privilege name="http://developer.samsung.com/privilege/productinfo"></tizen:privilege>
+
+   <tizen:privilege name="http://tizen.org/privilege/application.launch"></tizen:privilege>
+
+   <tizen:metadata key="http://samsung.com/tv/metadata/prelaunch.support" value="true"></tizen:metadata>
+   <tizen:metadata key="http://tizen.org/metadata/app_ui_type/base_screen_resolution" value="extensive"></tizen:metadata>
+   <tizen:profile name="tv-samsung"></tizen:profile>
+
+   <!-- Allow all origins for now (dev only — tighten later) -->
+   <access origin="*" subdomains="true"></access>
+   <tizen:content-security-policy>
+      default-src * 'self' 'unsafe-inline' 'unsafe-eval' data: gap: https://ssl.gstatic.com; connect-src * ws: wss:; img-src * data: content:;
+   </tizen:content-security-policy>
+</widget>

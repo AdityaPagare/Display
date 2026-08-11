@@ -1,0 +1,378 @@
+:root {
+    --biorad-green: #00A651;
+    --biorad-green-dark: #00913f;
+    --biorad-green-glow: rgba(0, 166, 81, 0.25);
+    --bg-dark: #0d0f0d;
+    --text-light: #f5f7f5;
+    --text-muted: #9aa39c;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html, body {
+    width: 100vw;
+    height: 100vh;
+    background: var(--bg-dark);
+    color: var(--text-light);
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden;
+}
+
+#app {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ===================================== */
+/* TOP BAR */
+/* ===================================== */
+#top-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 32px;
+    background: linear-gradient(180deg, rgba(0,0,0,0.4), transparent);
+    z-index: 10;
+}
+
+#brand-mark {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--biorad-green);
+    box-shadow: 0 0 12px var(--biorad-green-glow);
+}
+
+#brand-name {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    color: var(--text-light);
+}
+
+#brand-divider {
+    color: #444;
+    font-weight: 300;
+}
+
+#brand-product {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-muted);
+    letter-spacing: 1px;
+}
+
+#top-bar-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+#device-id {
+    font-size: 13px;
+    color: var(--text-muted);
+    font-family: 'Consolas', monospace;
+}
+
+#status-badge {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+}
+
+.status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+}
+
+.status-unregistered {
+    background: rgba(255, 159, 67, 0.15);
+    color: #ff9f43;
+}
+.status-unregistered .status-dot {
+    background: #ff9f43;
+}
+
+.status-registered {
+    background: rgba(0, 166, 81, 0.15);
+    color: var(--biorad-green);
+}
+.status-registered .status-dot {
+    background: var(--biorad-green);
+    box-shadow: 0 0 8px var(--biorad-green-glow);
+}
+
+/* ===================================== */
+/* QR SCREEN */
+/* ===================================== */
+#qr-screen {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    background:
+        radial-gradient(circle at 50% 40%, rgba(0, 166, 81, 0.08), transparent 60%),
+        var(--bg-dark);
+    padding: 3vh 3vw;
+    box-sizing: border-box;
+}
+
+#qr-glow {
+    position: absolute;
+    width: 40vw;
+    height: 40vw;
+    max-width: 500px;
+    max-height: 500px;
+    background: radial-gradient(circle, var(--biorad-green-glow), transparent 70%);
+    filter: blur(60px);
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+#qr-container {
+    position: relative;
+    background: #161916;
+    border: 1px solid #232823;
+    border-radius: clamp(14px, 1.5vw, 24px);
+    padding: clamp(20px, 3vh, 36px) clamp(24px, 4vw, 44px);
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    animation: fadeInUp 0.6s ease;
+    max-width: min(90vw, 420px);
+    max-height: 85vh;
+    overflow-y: auto;
+}
+
+.qr-accent-bar {
+    width: 48px;
+    height: 3px;
+    background: var(--biorad-green);
+    border-radius: 4px;
+    margin: 0 auto clamp(12px, 2vh, 20px);
+}
+
+#qr-heading {
+    font-size: clamp(14px, 1.4vw, 18px);
+    font-weight: 700;
+    color: var(--text-light);
+    margin-bottom: clamp(16px, 2.5vh, 24px);
+}
+
+#qr-code {
+    background: #ffffff;
+    padding: clamp(10px, 1.5vw, 16px);
+    border-radius: clamp(10px, 1.2vw, 14px);
+    display: inline-block;
+    box-shadow: 0 8px 24px rgba(0, 166, 81, 0.15);
+}
+
+#qr-code img, #qr-code canvas {
+    display: block;
+    width: clamp(130px, 16vw, 180px);
+    height: clamp(130px, 16vw, 180px);
+}
+
+#qr-label {
+    font-size: clamp(14px, 1.6vw, 18px);
+    font-weight: 700;
+    color: var(--text-light);
+    margin-top: clamp(16px, 2.5vh, 22px);
+}
+
+#qr-device-id {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 6px;
+    font-family: 'Consolas', monospace;
+}
+
+#qr-device-id-text {
+    color: var(--biorad-green);
+    font-weight: 600;
+}
+
+#qr-waiting-indicator {
+    margin-top: clamp(12px, 2vh, 18px);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--text-muted);
+}
+
+.pulse-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--biorad-green);
+    animation: pulse 1.4s infinite ease-in-out;
+}
+
+/* ===================================== */
+/* CONTENT SCREEN */
+/* ===================================== */
+#content-screen {
+    flex: 1;
+    display: flex;
+    background: #000;
+}
+
+#content-area {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#displayCanvas, #displayVideo {
+    max-width: 100%;
+    max-height: 100%;
+}
+
+#message {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    color: var(--text-muted);
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.loading-spinner {
+    width: 36px;
+    height: 36px;
+    border: 3px solid #2a2e2a;
+    border-top-color: var(--biorad-green);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+/* ===================================== */
+/* BOTTOM BAR */
+/* ===================================== */
+#bottom-bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 32px;
+    background: linear-gradient(0deg, rgba(0,0,0,0.5), transparent);
+    font-size: 14px;
+    color: var(--text-muted);
+    z-index: 10;
+}
+
+#time-display {
+    font-weight: 700;
+    color: var(--text-light);
+    font-family: 'Consolas', monospace;
+    letter-spacing: 1px;
+}
+
+#bottom-bar-divider {
+    width: 1px;
+    height: 14px;
+    background: #333;
+}
+
+#location-display {
+    font-weight: 500;
+}
+
+#boot-screen {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg-dark);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+}
+
+#boot-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+    animation: fadeIn 0.4s ease;
+}
+
+#brand-mark-boot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+#brand-dot-boot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--biorad-green);
+    box-shadow: 0 0 16px var(--biorad-green-glow);
+}
+
+#brand-name-boot {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: 3px;
+    color: var(--text-light);
+}
+
+.boot-spinner {
+    width: 44px;
+    height: 44px;
+    border: 3px solid #2a2e2a;
+    border-top-color: var(--biorad-green);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+}
+
+#boot-status-text {
+    font-size: 14px;
+    color: var(--text-muted);
+    letter-spacing: 0.3px;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* Smooth transition when boot screen hides */
+#boot-screen.fade-out {
+    animation: fadeOut 0.4s ease forwards;
+}
+
+@keyframes fadeOut {
+    from { opacity: 1; }
+    to { opacity: 0; visibility: hidden; }
+}

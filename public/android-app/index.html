@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <title>Bio Display</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <script src="js/qrcode.min.js"></script>
+</head>
+<body>
+    <div id="app">
+        <div id="boot-screen">
+            <div id="boot-content">
+                <div id="brand-mark-boot">
+                    <span id="brand-dot-boot"></span>
+                    <span id="brand-name-boot">Bio-Display</span>
+                </div>
+                <div class="boot-spinner"></div>
+                <p id="boot-status-text">Initializing display...</p>
+            </div>
+        </div>
+        <!-- Top Bar -->
+        <div id="top-bar">
+            <div id="brand-mark">
+                <span id="brand-dot"></span>
+                <span id="brand-name">Bio-Display</span>
+                <span id="brand-divider">|</span>
+                <span id="brand-product">Display</span>
+            </div>
+            <div id="top-bar-right">
+                <span id="status-badge" class="status-unregistered">
+                    <span class="status-dot"></span>
+                    <span class="status-text">Unregistered</span>
+                </span>
+            </div>
+        </div>
+
+        <!-- ===================================== -->
+        <!--  SCREEN 1: QR CODE (Not Registered)   -->
+        <!-- ===================================== -->
+        <div id="qr-screen">
+            <div id="qr-glow"></div>
+            <div id="qr-container">
+                <div class="qr-accent-bar"></div>
+                <h1 id="qr-heading">Let's get this display connected</h1>
+                <div id="qr-code"></div>
+                <p id="qr-label">Scan with Mobile to Register</p>
+                <p id="qr-device-id">ID: <span id="qr-device-id-text">---</span></p>
+                <p id="qr-code-timer" style="color:#888; font-size:14px;"></p>
+                <div id="qr-waiting-indicator">
+                    <span class="pulse-dot"></span> Waiting for pairing...
+                </div>
+            </div>
+        </div>
+
+        <!-- ===================================== -->
+        <!--  SCREEN 2: CONTENT (Registered)        -->
+        <!-- ===================================== -->
+        <div id="content-screen" style="display: none;">
+            <div id="content-area">
+                <canvas id="displayCanvas"></canvas>
+                <video id="displayVideo" style="display: none;" autoplay muted playsinline></video>
+                <div id="message">
+                    <div class="loading-spinner"></div>
+                    <span>Loading...</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Bar -->
+        <div id="bottom-bar">
+            <span id="location-display">Location: Not Assigned</span>
+        </div>
+    </div>
+
+    <script src="/android-app/config"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bio Display</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <script src="js/qrcode.min.js"></script>
+    
+</head>
+<body>
+
+    <div id="app">
+        <!-- Top Bar -->
+        <div id="top-bar">
+            <span id="device-id">Device: ---</span>
+            <span id="status-badge" class="status-unregistered">● Unregistered</span>
+        </div>
+
+        <!-- ===================================== -->
+        <!--  SCREEN 1: QR CODE (Not Registered)   -->
+        <!-- ===================================== -->
+        <div id="qr-screen">
+            <div id="qr-container">
+                <div id="qr-code"></div>
+                <p id="qr-label">Scan with Mobile to Register</p>
+                <p id="qr-device-id">ID: <span id="qr-device-id-text">---</span></p>
+            </div>
+        </div>
+
+        <!-- ===================================== -->
+        <!--  SCREEN 2: CONTENT (Registered)        -->
+        <!-- ===================================== -->
+        <div id="content-screen" style="display: none;">
+            <div id="content-area">
+                <canvas id="displayCanvas"></canvas>
+                <video id="displayVideo" style="display: none;" autoplay muted loop></video>
+                <div id="message">Loading...</div>
+            </div>
+        </div>
+
+        <!-- Bottom Bar -->
+        <div id="bottom-bar">
+            <span id="time-display">12:00:00</span>
+            <span id="location-display">Location: Not Assigned</span>
+        </div>
+    </div>
+
+    <script src="js/main.js"></script>
+</body>
+</html>

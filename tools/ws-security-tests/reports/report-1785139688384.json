@@ -1,0 +1,65 @@
+{
+  "ranAt": "2026-07-27T08:08:08.377Z",
+  "target": {
+    "app": "http://192.168.3.50:8000",
+    "reverb": "http://192.168.3.50:8080"
+  },
+  "results": [
+    {
+      "id": "TC-01",
+      "name": "WebSocket origin allow-list (config/reverb.php: allowed_origins)",
+      "status": "VULNERABLE",
+      "severity": "High",
+      "detail": "Handshake succeeded with a disallowed Origin header. allowed_origins is likely \"*\" or missing this origin was not enforced.",
+      "remediation": "Set reverb.apps.apps.*.allowed_origins to your real app origin(s), read from env, not \"*\"."
+    },
+    {
+      "id": "TC-02",
+      "name": "Private channel subscribe without any auth token",
+      "status": "SECURE",
+      "severity": "Critical",
+      "detail": "Subscription correctly rejected without auth."
+    },
+    {
+      "id": "TC-03",
+      "name": "routes/channels.php device.{deviceId} authorizer — cross-device access for any logged-in user",
+      "status": "VULNERABLE",
+      "severity": "Critical",
+      "detail": "Logged-in test user received a valid channel-auth token for \"private-device.bioagent-victim-test-1\" with no ownership/permission check on that device.",
+      "remediation": "Update the channels.php authorizer to check the user actually manages this specific device (not just `$user !== null`)."
+    },
+    {
+      "id": "TC-04",
+      "name": "Full chain: subscribe to a foreign device channel using the auth from TC-03",
+      "status": "VULNERABLE",
+      "severity": "Critical",
+      "detail": "Successfully subscribed to \"private-device.bioagent-victim-test-1\" — this session would receive any content/pairing events broadcast to that device, and (see TC-05) may be able to inject into it too."
+    },
+    {
+      "id": "TC-05",
+      "name": "Client-triggered event relay (config/reverb.php: accept_client_events_from)",
+      "status": "VULNERABLE",
+      "severity": "High",
+      "detail": "A channel member was able to send a client-triggered event that was relayed to another subscriber, bypassing Laravel broadcast() entirely.",
+      "remediation": "Disable client events for this Reverb app (accept_client_events_from) since display devices never need to publish."
+    },
+    {
+      "id": "TC-06",
+      "name": "device-broadcasting-auth signed URL — device_id substitution (regression/baseline check)",
+      "status": "SECURE",
+      "severity": "Critical",
+      "detail": "Tampered URL correctly rejected (HTTP 403)."
+    },
+    {
+      "id": "TC-07",
+      "name": "device-broadcasting-auth signature replay across a different socket_id",
+      "status": "SECURE",
+      "severity": "High",
+      "detail": "Replay across a different socket_id was correctly rejected."
+    }
+  ],
+  "counts": {
+    "VULNERABLE": 4,
+    "SECURE": 3
+  }
+}

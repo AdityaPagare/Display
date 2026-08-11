@@ -1,0 +1,232 @@
+/* ==========================================
+   Bio-Rad Branded TV Display Styles
+   ========================================== */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+:root {
+    --brand-green: #00A651;
+    --brand-green-dark: #00863F;
+    --brand-text: #1a1a1a;
+    --brand-bg: #f7f7f2;
+    --brand-bar-bg: #ffffff;
+}
+
+body {
+    font-family: 'Helvetica Neue', Arial, sans-serif;
+    background: #000;
+    color: var(--brand-text);
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+}
+
+#app {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    background: var(--brand-bg);
+}
+
+/* ==========================================
+   Top Bar
+   ========================================== */
+#top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 18px 32px;
+    background: var(--brand-bar-bg);
+    border-bottom: 3px solid var(--brand-green);
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--brand-text);
+    flex-shrink: 0;
+}
+
+#device-id {
+    font-size: 16px;
+    color: #555;
+    letter-spacing: 0.3px;
+}
+
+#status-badge {
+    padding: 6px 16px;
+    border-radius: 20px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+}
+
+.status-unregistered {
+    background: #fdeceb;
+    color: #c0392b;
+}
+
+.status-registered {
+    background: #e6f6ec;
+    color: var(--brand-green-dark);
+}
+
+/* ==========================================
+   QR Screen
+   ========================================== */
+#qr-screen {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--brand-bg);
+}
+
+#qr-container {
+    background: #ffffff;
+    padding: 48px 56px;
+    border-radius: 20px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.08);
+    text-align: center;
+}
+
+#qr-code {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 24px;
+    padding: 16px;
+    background: #fff;
+    border-radius: 12px;
+    border: 1px solid #e5e5e0;
+}
+
+#qr-label {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--brand-text);
+    margin-bottom: 12px;
+}
+
+#qr-device-id {
+    font-size: 16px;
+    color: #777;
+    letter-spacing: 0.3px;
+}
+
+#qr-device-id-text {
+    color: var(--brand-green-dark);
+    font-weight: 700;
+    font-family: 'Courier New', monospace;
+}
+
+/* Bio-Rad accent line above QR card */
+#qr-container::before {
+    content: '';
+    display: block;
+    width: 60px;
+    height: 5px;
+    background: var(--brand-green);
+    border-radius: 3px;
+    margin: 0 auto 24px;
+}
+
+/* ==========================================
+   Content Screen
+   ========================================== */
+#content-screen {
+    flex: 1;
+    display: flex;
+    background: #000;
+}
+
+#content-area {
+    flex: 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+}
+
+#displayCanvas,
+#displayVideo {
+    max-width: 100%;
+    max-height: 100%;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+#message {
+    color: #fff;
+    font-size: 28px;
+    font-weight: 600;
+    text-align: center;
+    background: rgba(0, 166, 81, 0.15);
+    padding: 20px 40px;
+    border-radius: 12px;
+    border: 1px solid var(--brand-green);
+}
+
+/* ==========================================
+   Bottom Bar
+   ========================================== */
+#bottom-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 32px;
+    background: var(--brand-bar-bg);
+    border-top: 3px solid var(--brand-green);
+    font-size: 15px;
+    color: #555;
+    flex-shrink: 0;
+}
+
+#time-display {
+    font-weight: 700;
+    color: var(--brand-text);
+    font-family: 'Courier New', monospace;
+    letter-spacing: 1px;
+}
+
+#location-display {
+    color: #777;
+}
+
+#top-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 18px 32px;
+    background: rgba(255, 255, 255, 0.95);
+    border-bottom: 3px solid var(--brand-green);
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--brand-text);
+    z-index: 100;
+    opacity: 0;
+    transform: translateY(-100%);
+    transition: opacity 0.3s ease, transform 0.3s ease;
+    pointer-events: none;
+}
+
+#top-bar.visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+#app {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    background: var(--brand-bg);
+    position: relative; /* so #top-bar's absolute positioning is relative to #app */
+}
