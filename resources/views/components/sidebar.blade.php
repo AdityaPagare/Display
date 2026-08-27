@@ -4,13 +4,14 @@
 @php
     // Determine active item dynamically if not passed explicitly
     $currentRoute = request()->route() ? request()->route()->getName() : '';
-    $activeItem = $active ?? match(true) {
-        $currentRoute === 'pair' => 'pair',
-        $currentRoute === 'tv' => 'tv',
-        str_starts_with((string)$currentRoute, 'schedules.') => 'schedules',
-        $currentRoute === 'dashboard' => 'dashboard',
-        default => 'displays'
-    };
+   $activeItem = $active ?? match(true) {
+    $currentRoute === 'pair' => 'pair',
+    $currentRoute === 'tv' => 'tv',
+    str_starts_with((string)$currentRoute, 'schedules.') => 'schedules',
+    str_starts_with((string)$currentRoute, 'connectors.') => 'connectors',
+    $currentRoute === 'dashboard' => 'dashboard',
+    default => 'displays'
+};
 @endphp
 
 <aside class="sidebar bd-sidebar" style="width: 252px; flex: none; flex-shrink: 0; background: #fff; border-right: 1px solid var(--border-subtle, #E4E4E4); display: flex; flex-direction: column; min-height: 100vh; padding: 0; font-family: var(--font-sans, Arial, sans-serif); color: var(--ink, #222222);">
@@ -79,18 +80,21 @@
         <!-- GOVERN -->
         {{-- <div style="margin: 18px 8px 6px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #797979;">Govern</div> --}}
         
-        {{-- <div style="display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 10px; cursor: pointer; margin-bottom: 2px; color: #3b3b3a; transition: background 0.15s ease;" onmouseover="this.style.background='#F4F4F4'" onmouseout="this.style.background='transparent'">
-            <span style="width: 3px; height: 18px; border-radius: 2px; background: transparent; flex: none;"></span>
-            <img src="{{ asset('icons/people-table.svg') }}" alt="Users & Roles" style="width: 18px; height: 18px; flex: none; object-fit: contain; filter: brightness(0) opacity(0.55);">
-            <span style="flex: 1; font-size: 13.5px; font-weight: 500;">Users & Roles</span>
-        </div>
+       <a href="{{ route('connectors.index') }}"
+   style="text-decoration: none; display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 10px; cursor: pointer; margin-bottom: 2px; transition: background 0.15s ease; {{ $activeItem === 'connectors' ? 'background: #E1F3EA; color: #008943;' : 'color: #3b3b3a;' }}"
+   onmouseover="if('{{ $activeItem }}'!=='connectors') this.style.background='#F4F4F4'"
+   onmouseout="if('{{ $activeItem }}'!=='connectors') this.style.background='transparent'">
 
-        <div style="display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 10px; cursor: pointer; margin-bottom: 2px; color: #3b3b3a; transition: background 0.15s ease;" onmouseover="this.style.background='#F4F4F4'" onmouseout="this.style.background='transparent'">
-            <span style="width: 3px; height: 18px; border-radius: 2px; background: transparent; flex: none;"></span>
-            <img src="{{ asset('icons/network.svg') }}" alt="Connectors" style="width: 18px; height: 18px; flex: none; object-fit: contain; filter: brightness(0) opacity(0.55);">
-            <span style="flex: 1; font-size: 13.5px; font-weight: 500;">Connectors</span>
-            <span style="font-size: 11px; font-weight: 700; color: #008943; background: #CCEDDC; border-radius: 999px; padding: 1px 8px;">3</span>
-        </div> --}}
+    <span style="width: 3px; height: 18px; border-radius: 2px; background: {{ $activeItem === 'connectors' ? '#008943' : 'transparent' }}; flex: none;"></span>
+
+    <img src="{{ asset('icons/network.svg') }}"
+         alt="Connectors"
+         style="width: 18px; height: 18px; flex: none; object-fit: contain; {{ $activeItem === 'connectors' ? 'filter: brightness(0) saturate(100%) invert(32%) sepia(96%) saturate(1478%) hue-rotate(124deg) brightness(96%) contrast(101%);' : 'filter: brightness(0) opacity(0.55);' }}">
+
+    <span style="flex: 1; font-size: 13.5px; font-weight: {{ $activeItem === 'connectors' ? '700' : '500' }};">
+        Connectors
+    </span>
+</a>
 
         {{-- <a href="{{ route('pair') }}" style="text-decoration: none; display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 10px; cursor: pointer; margin-bottom: 2px; transition: background 0.15s ease; {{ $activeItem === 'pair' ? 'background: #E1F3EA; color: #008943;' : 'color: #3b3b3a;' }}" onmouseover="if('{{ $activeItem }}'!=='pair') this.style.background='#F4F4F4'" onmouseout="if('{{ $activeItem }}'!=='pair') this.style.background='transparent'">
             <span style="width: 3px; height: 18px; border-radius: 2px; background: {{ $activeItem === 'pair' ? '#008943' : 'transparent' }}; flex: none;"></span>

@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ContentScheduleController;
 use App\Http\Controllers\Connectors\JiraController;
+use App\Http\Controllers\ConnectorController;
 
 
 // Route::get('/', function () {
@@ -23,6 +24,12 @@ Route::post('/logout', [DeviceRegistrationController::class, 'post_logout'])->na
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/display',[DeviceRegistrationController::class, 'show_display'])->name('display');
+
+
+    // Connectors
+    Route::get('/connectors', [ConnectorController::class, 'index'])
+    ->name('connectors.index');
+
     Route::get('/pair',[DeviceRegistrationController::class, 'show_pair'])->name('pair');
     Route::get('/tv-client',[DeviceRegistrationController::class, 'show_tv'])->name('tv');
     Route::post('/devices/pair', [DeviceRegistrationController::class, 'pair'])->middleware('throttle:10,1')->name('devices.pair');
@@ -66,10 +73,26 @@ Route::get(
     [JiraController::class, 'dashboard']
 )->name('jira.dashboard');
 
+Route::get(
+    '/connectors/jira/dashboard-image/{dashboardId}',
+    [JiraController::class, 'dashboardScreenshot']
+)->name('jira.dashboard.screenshot');
+
 Route::get('/connectors/jira/issues/assigned', [JiraController::class, 'assignedIssues'])
     ->name('jira.issues.assigned');
 
+Route::post('/connectors/jira/assign-dashboard', [JiraController::class, 'assignDashboard'])
+    ->name('jira.assign-dashboard');
 
+    Route::get(
+    '/connectors/jira/device/{deviceId}',
+    [JiraController::class, 'deviceDashboard']
+)->name('jira.device.dashboard');
+
+Route::delete('/connectors/jira/disconnect', [JiraController::class, 'disconnect'])
+    ->name('jira.disconnect');
+
+    
 
 Route::get('/content-sequences', function () {
     return \App\Models\ContentSequence::withCount('items')->latest()->get();

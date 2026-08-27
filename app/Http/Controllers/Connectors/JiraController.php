@@ -1,8 +1,11 @@
 <?php
 
 namespace App\Http\Controllers\Connectors;
+
 use App\Models\JiraConnection;
+use App\Models\Device;
 use App\Http\Controllers\Controller;
+use App\Services\JiraScreenshotService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -161,21 +164,9 @@ class JiraController extends Controller
                 : null,
         ]);
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Jira connected successfully.',
-
-            'jira' => [
-                'cloud_id' => $jiraSite['id'] ?? null,
-                'name' => $jiraSite['name'] ?? null,
-                'url' => $jiraSite['url'] ?? null,
-                'scopes' => $jiraSite['scopes'] ?? [],
-            ],
-
-            // Don't expose actual tokens
-            'token_received' => !empty($tokens['access_token']),
-            'refresh_token_received' => !empty($tokens['refresh_token']),
-        ]);
+        return redirect()->route('connectors.index')
+            ->with('jira_connected', true)
+            ->with('jira_message', 'Jira connected successfully.');
     }
 
 
@@ -187,16 +178,16 @@ class JiraController extends Controller
         // $accessToken = $request->session()->get('jira_access_token');
         // $cloudId = $request->session()->get('jira_cloud_id');
 
-          $connection = JiraConnection::current();
-        $accessToken = $connection?->access_token;
+        $connection = JiraConnection::current();
+        $accessToken = $connection?->getValidAccessToken();
         $cloudId = $connection?->cloud_id;
 
         \Log::info('[Jira] Dashboard connection check', [
-    'connection_found' => $connection !== null,
-    'cloud_id' => $cloudId,
-    'has_access_token' => !empty($accessToken),
-    'expires_at' => $connection?->expires_at,
-]);
+            'connection_found' => $connection !== null,
+            'cloud_id' => $cloudId,
+            'has_access_token' => !empty($accessToken),
+            'expires_at' => $connection?->expires_at,
+        ]);
 
         if (!$accessToken || !$cloudId) {
             return response()->json([
@@ -224,16 +215,136 @@ class JiraController extends Controller
             'success' => true,
             'jira' => [
                 'cloud_id' => $cloudId,
-            //     'site_url' => $request->session()->get('jira_site_url'),
-            //     'site_name' => $request->session()->get('jira_site_name'),
-            // ],
-            // 'dashboards' => $response->json(),
+                //     'site_url' => $request->session()->get('jira_site_url'),
+                //     'site_name' => $request->session()->get('jira_site_name'),
+                // ],
+                // 'dashboards' => $response->json(),
 
-            'site_url' => $connection->site_url,
+                'site_url' => $connection->site_url,
                 'site_name' => $connection->site_name,
             ],
             'dashboards' => $response->json(),
         ]);
+    }
+
+    /**
+ * Assign a Jira dashboard to a specific device and push it live.
+ */
+
+
+    public function deviceDashboard($deviceId)
+{
+    $device = Device::where('device_id', $deviceId)->first();
+
+    if (!$device) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Device not found',
+        ], 404);
+    }
+
+    if (!$device->jira_dashboard_id) {
+        return response()->json([
+            'success' => false,
+            'message' => 'No Jira dashboard assigned to this device',
+        ], 404);
+    }
+
+    return response()->json([
+        'success' => true,
+        'device_id' => $device->device_id,
+        'dashboard_id' => (string) $device->jira_dashboard_id,
+    ]);
+}
+
+public function assignDashboard(Request $request)
+{
+    $request->validate([
+        'dashboard_id'  => 'required|string',
+        'device_id'     => 'required_without:device_ids|string|exists:devices,device_id',
+        'device_ids'    => 'required_without:device_id|array',
+        'device_ids.*'  => 'string|exists:devices,device_id',
+    ]);
+
+    $deviceIds = $request->filled('device_ids') ? $request->device_ids : [$request->device_id];
+
+    $devices = Device::whereIn('device_id', $deviceIds)
+        ->where('status', 'paired')
+        ->get();
+
+    if ($devices->isEmpty()) {
+        return response()->json([
+            'success' => false,
+            'message' => 'No valid paired devices found.',
+        ], 404);
+    }
+
+    foreach ($devices as $device) {
+        $device->update([
+            'jira_dashboard_id'  => $request->dashboard_id,
+            'last_content_type'  => 'jira_dashboard',
+            'last_content_url'   => null,
+            'last_sequence_id'   => null,
+            'content_started_at' => now(),
+        ]);
+
+        try {
+           broadcast(new \App\Events\ContentImage(
+    $device->device_id,
+    (string) $request->dashboard_id,
+    'jira_dashboard',
+    now()->toIso8601String(),
+    null,
+    null,
+    \App\Models\JiraConnection::current()?->site_url
+));
+        } catch (\Throwable $e) {
+            \Log::warning('[Jira] Live push failed, device will pick up dashboard on next reconnect', [
+                'device_id' => $device->device_id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    $count = $devices->count();
+
+    return response()->json([
+        'success' => true,
+        'message' => $count === 1
+            ? 'Dashboard is now displaying on ' . $devices->first()->name
+            : "Dashboard is now displaying on {$count} devices.",
+    ]);
+}
+
+    /**
+     * Screenshot of the real, live Jira dashboard page (headless-browser
+     * rendered) — for the TV app, which polls this instead of trying to
+     * iframe/navigate to Jira directly (see JiraScreenshotService).
+     */
+    public function dashboardScreenshot(Request $request, string $dashboardId, JiraScreenshotService $screenshots)
+    {
+        $connection = JiraConnection::current();
+
+        if (!$connection?->site_url) {
+            return response('Jira is not connected.', 401);
+        }
+
+        $dashboardUrl = rtrim($connection->site_url, '/') . '/jira/dashboards/' . urlencode($dashboardId);
+
+        try {
+            $image = $screenshots->capture($dashboardId, $dashboardUrl);
+        } catch (\Throwable $e) {
+            \Log::error('[Jira] Dashboard screenshot failed', [
+                'dashboard_id' => $dashboardId,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response('Failed to capture Jira dashboard.', 502);
+        }
+
+        return response($image, 200)
+            ->header('Content-Type', 'image/jpeg')
+            ->header('Cache-Control', 'no-store');
     }
 
     /**
@@ -244,8 +355,8 @@ class JiraController extends Controller
         // $accessToken = $request->session()->get('jira_access_token');
         // $cloudId = $request->session()->get('jira_cloud_id');
 
-         $connection = JiraConnection::current();
-        $accessToken = $connection?->access_token;
+        $connection = JiraConnection::current();
+       $accessToken = $connection?->getValidAccessToken();
         $cloudId = $connection?->cloud_id;
 
         if (!$accessToken || !$cloudId) {
@@ -277,259 +388,259 @@ class JiraController extends Controller
         ]);
     }
 
-/**
- * Get a complete Jira dashboard for BioDisplay.
- */
-public function dashboard(Request $request, string $dashboardId)
-{
-    // $accessToken = $request->session()->get('jira_access_token');
-    // $cloudId = $request->session()->get('jira_cloud_id');
+    /**
+     * Get a complete Jira dashboard for BioDisplay.
+     */
+    public function dashboard(Request $request, string $dashboardId)
+    {
+        // $accessToken = $request->session()->get('jira_access_token');
+        // $cloudId = $request->session()->get('jira_cloud_id');
 
 
-     $connection = JiraConnection::current();
-    $accessToken = $connection?->access_token;
-    $cloudId = $connection?->cloud_id;
+        $connection = JiraConnection::current();
+        $accessToken = $connection?->getValidAccessToken();
+        $cloudId = $connection?->cloud_id;
 
-    if (!$accessToken || !$cloudId) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Jira is not connected. Please connect Jira first.',
-        ], 401);
-    }
+        if (!$accessToken || !$cloudId) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Jira is not connected. Please connect Jira first.',
+            ], 401);
+        }
 
-    /*
+        /*
     |--------------------------------------------------------------------------
     | 1. Get Jira dashboards
     |--------------------------------------------------------------------------
     */
 
-    $dashboardResponse = Http::withToken($accessToken)
-        ->acceptJson()
-        ->get(
-            "https://api.atlassian.com/ex/jira/{$cloudId}/rest/api/3/dashboard"
-        );
+        $dashboardResponse = Http::withToken($accessToken)
+            ->acceptJson()
+            ->get(
+                "https://api.atlassian.com/ex/jira/{$cloudId}/rest/api/3/dashboard"
+            );
 
-    if ($dashboardResponse->failed()) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Failed to fetch Jira dashboards.',
-            'status' => $dashboardResponse->status(),
-            'jira_response' => $dashboardResponse->json(),
-        ], $dashboardResponse->status());
-    }
+        if ($dashboardResponse->failed()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch Jira dashboards.',
+                'status' => $dashboardResponse->status(),
+                'jira_response' => $dashboardResponse->json(),
+            ], $dashboardResponse->status());
+        }
 
-    $dashboards = $dashboardResponse->json()['dashboards'] ?? [];
+        $dashboards = $dashboardResponse->json()['dashboards'] ?? [];
 
-    /*
+        /*
     |--------------------------------------------------------------------------
     | 2. Find requested dashboard
     |--------------------------------------------------------------------------
     */
 
-    $selectedDashboard = collect($dashboards)
-        ->firstWhere('id', (string) $dashboardId);
+        $selectedDashboard = collect($dashboards)
+            ->firstWhere('id', (string) $dashboardId);
 
-    if (!$selectedDashboard) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Jira dashboard not found.',
-            'dashboard_id' => $dashboardId,
-        ], 404);
-    }
+        if (!$selectedDashboard) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Jira dashboard not found.',
+                'dashboard_id' => $dashboardId,
+            ], 404);
+        }
 
-    /*
+        /*
     |--------------------------------------------------------------------------
     | 3. Get dashboard gadgets
     |--------------------------------------------------------------------------
     */
 
-    $gadgetsResponse = Http::withToken($accessToken)
-        ->acceptJson()
-        ->get(
-            "https://api.atlassian.com/ex/jira/{$cloudId}/rest/api/3/dashboard/{$dashboardId}/gadget"
-        );
+        $gadgetsResponse = Http::withToken($accessToken)
+            ->acceptJson()
+            ->get(
+                "https://api.atlassian.com/ex/jira/{$cloudId}/rest/api/3/dashboard/{$dashboardId}/gadget"
+            );
 
-    if ($gadgetsResponse->failed()) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Failed to fetch Jira dashboard gadgets.',
-            'status' => $gadgetsResponse->status(),
-            'jira_response' => $gadgetsResponse->json(),
-        ], $gadgetsResponse->status());
-    }
+        if ($gadgetsResponse->failed()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Failed to fetch Jira dashboard gadgets.',
+                'status' => $gadgetsResponse->status(),
+                'jira_response' => $gadgetsResponse->json(),
+            ], $gadgetsResponse->status());
+        }
 
-    $gadgets = $gadgetsResponse->json()['gadgets'] ?? [];
+        $gadgets = $gadgetsResponse->json()['gadgets'] ?? [];
 
-    /*
+        /*
     |--------------------------------------------------------------------------
     | 4. Get live data for "Assigned to Me"
     |--------------------------------------------------------------------------
     */
 
-   $assignedIssues = [];
+        $assignedIssues = [];
 
-$assignedIssuesResponse = Http::withToken($accessToken)
-    ->acceptJson()
-    ->get(
-        "https://api.atlassian.com/ex/jira/{$cloudId}/rest/api/3/search/jql",
-        [
-            'jql' => 'assignee = currentUser() ORDER BY updated DESC',
-            'maxResults' => 20,
-            'fields' => 'summary,status,priority,assignee,project,duedate,updated',
-        ]
-    );
+        $assignedIssuesResponse = Http::withToken($accessToken)
+            ->acceptJson()
+            ->get(
+                "https://api.atlassian.com/ex/jira/{$cloudId}/rest/api/3/search/jql",
+                [
+                    'jql' => 'assignee = currentUser() ORDER BY updated DESC',
+                    'maxResults' => 20,
+                    'fields' => 'summary,status,priority,assignee,project,duedate,updated',
+                ]
+            );
 
-if ($assignedIssuesResponse->successful()) {
+        if ($assignedIssuesResponse->successful()) {
 
-    $rawIssues = $assignedIssuesResponse->json()['issues'] ?? [];
+            $rawIssues = $assignedIssuesResponse->json()['issues'] ?? [];
 
-    $assignedIssues = collect($rawIssues)
-        ->map(function ($issue) {
+            $assignedIssues = collect($rawIssues)
+                ->map(function ($issue) {
 
-            $fields = $issue['fields'] ?? [];
+                    $fields = $issue['fields'] ?? [];
 
-            return [
-                'id' => $issue['id'] ?? null,
+                    return [
+                        'id' => $issue['id'] ?? null,
 
-                'key' => $issue['key'] ?? null,
+                        'key' => $issue['key'] ?? null,
 
-                'summary' => $fields['summary'] ?? null,
+                        'summary' => $fields['summary'] ?? null,
 
-                'status' => [
-                    'id' => $fields['status']['id'] ?? null,
-                    'name' => $fields['status']['name'] ?? null,
-                    'category' => $fields['status']['statusCategory']['name'] ?? null,
-                ],
+                        'status' => [
+                            'id' => $fields['status']['id'] ?? null,
+                            'name' => $fields['status']['name'] ?? null,
+                            'category' => $fields['status']['statusCategory']['name'] ?? null,
+                        ],
 
-                'priority' => [
-                    'id' => $fields['priority']['id'] ?? null,
-                    'name' => $fields['priority']['name'] ?? null,
-                ],
+                        'priority' => [
+                            'id' => $fields['priority']['id'] ?? null,
+                            'name' => $fields['priority']['name'] ?? null,
+                        ],
 
-                'assignee' => [
-                    'account_id' => $fields['assignee']['accountId'] ?? null,
-                    'display_name' => $fields['assignee']['displayName'] ?? null,
-                ],
+                        'assignee' => [
+                            'account_id' => $fields['assignee']['accountId'] ?? null,
+                            'display_name' => $fields['assignee']['displayName'] ?? null,
+                        ],
 
-                'project' => [
-                    'id' => $fields['project']['id'] ?? null,
-                    'key' => $fields['project']['key'] ?? null,
-                    'name' => $fields['project']['name'] ?? null,
-                ],
+                        'project' => [
+                            'id' => $fields['project']['id'] ?? null,
+                            'key' => $fields['project']['key'] ?? null,
+                            'name' => $fields['project']['name'] ?? null,
+                        ],
 
-                'due_date' => $fields['duedate'] ?? null,
+                        'due_date' => $fields['duedate'] ?? null,
 
-                'updated' => $fields['updated'] ?? null,
-            ];
-        })
-        ->values()
-        ->all();
-}
+                        'updated' => $fields['updated'] ?? null,
+                    ];
+                })
+                ->values()
+                ->all();
+        }
 
-    /*
+        /*
     |--------------------------------------------------------------------------
     | 5. Normalize gadgets for BioDisplay
     |--------------------------------------------------------------------------
     */
 
-    $normalizedGadgets = collect($gadgets)
-        ->map(function ($gadget) use ($assignedIssues) {
+        $normalizedGadgets = collect($gadgets)
+            ->map(function ($gadget) use ($assignedIssues) {
 
-            $type = 'unknown';
-            $data = [];
+                $type = 'unknown';
+                $data = [];
 
-            $moduleKey = $gadget['moduleKey'] ?? '';
-            $uri = $gadget['uri'] ?? '';
+                $moduleKey = $gadget['moduleKey'] ?? '';
+                $uri = $gadget['uri'] ?? '';
 
-            /*
+                /*
              * Identify gadget type
              */
 
-            if (
-                str_contains($moduleKey, 'introduction-dashboard-item')
-            ) {
-                $type = 'introduction';
+                if (
+                    str_contains($moduleKey, 'introduction-dashboard-item')
+                ) {
+                    $type = 'introduction';
 
-                $data = [
-                    'message' => 'Welcome to Jira',
+                    $data = [
+                        'message' => 'Welcome to Jira',
+                    ];
+                } elseif (
+                    str_contains($uri, 'project-gadget')
+                ) {
+                    $type = 'project';
+
+                    $data = [
+                        'projects' => [],
+                    ];
+                } elseif (
+                    str_contains($uri, 'assigned-to-me-gadget')
+                ) {
+                    $type = 'assigned-to-me';
+
+                    $data = [
+                        'issues' => $assignedIssues,
+                        'total' => count($assignedIssues),
+                    ];
+                } elseif (
+                    str_contains($uri, 'activitystream-gadget')
+                ) {
+                    $type = 'activity-stream';
+
+                    $data = [
+                        'activities' => [],
+                    ];
+                }
+
+                return [
+                    'id' => $gadget['id'] ?? null,
+                    'title' => $gadget['title'] ?? null,
+                    'type' => $type,
+                    'color' => $gadget['color'] ?? null,
+
+                    'position' => [
+                        'row' => $gadget['position']['row'] ?? 0,
+                        'column' => $gadget['position']['column'] ?? 0,
+                    ],
+
+                    'data' => $data,
                 ];
-            } elseif (
-                str_contains($uri, 'project-gadget')
-            ) {
-                $type = 'project';
+            })
+            ->values()
+            ->all();
 
-                $data = [
-                    'projects' => [],
-                ];
-            } elseif (
-                str_contains($uri, 'assigned-to-me-gadget')
-            ) {
-                $type = 'assigned-to-me';
-
-                $data = [
-                    'issues' => $assignedIssues,
-                    'total' => count($assignedIssues),
-                ];
-            } elseif (
-                str_contains($uri, 'activitystream-gadget')
-            ) {
-                $type = 'activity-stream';
-
-                $data = [
-                    'activities' => [],
-                ];
-            }
-
-            return [
-                'id' => $gadget['id'] ?? null,
-                'title' => $gadget['title'] ?? null,
-                'type' => $type,
-                'color' => $gadget['color'] ?? null,
-
-                'position' => [
-                    'row' => $gadget['position']['row'] ?? 0,
-                    'column' => $gadget['position']['column'] ?? 0,
-                ],
-
-                'data' => $data,
-            ];
-        })
-        ->values()
-        ->all();
-
-    /*
+        /*
     |--------------------------------------------------------------------------
     | 6. Return complete BioDisplay dashboard
     |--------------------------------------------------------------------------
     */
 
-    return response()->json([
-        'success' => true,
+        return response()->json([
+            'success' => true,
 
-        // 'jira' => [
-        //     'cloud_id' => $cloudId,
-        //     'site_url' => $request->session()->get('jira_site_url'),
-        //     'site_name' => $request->session()->get('jira_site_name'),
-        // ],
+            // 'jira' => [
+            //     'cloud_id' => $cloudId,
+            //     'site_url' => $request->session()->get('jira_site_url'),
+            //     'site_name' => $request->session()->get('jira_site_name'),
+            // ],
 
-        // 'dashboard' => [
+            // 'dashboard' => [
 
-        'jira' => [
-            'cloud_id' => $cloudId,
-            'site_url' => $connection->site_url,
-            'site_name' => $connection->site_name,
-        ],
+            'jira' => [
+                'cloud_id' => $cloudId,
+                'site_url' => $connection->site_url,
+                'site_name' => $connection->site_name,
+            ],
 
-        'dashboard' => [
-            'id' => $selectedDashboard['id'] ?? $dashboardId,
-            'name' => $selectedDashboard['name'] ?? 'Jira Dashboard',
-            'is_favourite' => $selectedDashboard['isFavourite'] ?? false,
-            'is_writable' => $selectedDashboard['isWritable'] ?? false,
+            'dashboard' => [
+                'id' => $selectedDashboard['id'] ?? $dashboardId,
+                'name' => $selectedDashboard['name'] ?? 'Jira Dashboard',
+                'is_favourite' => $selectedDashboard['isFavourite'] ?? false,
+                'is_writable' => $selectedDashboard['isWritable'] ?? false,
 
-            'gadgets' => $normalizedGadgets,
-        ],
-    ]);
-}
+                'gadgets' => $normalizedGadgets,
+            ],
+        ]);
+    }
 
     /**
      * Get issues assigned to the current Jira user.
@@ -539,8 +650,8 @@ if ($assignedIssuesResponse->successful()) {
         // $accessToken = $request->session()->get('jira_access_token');
         // $cloudId = $request->session()->get('jira_cloud_id');
 
-         $connection = JiraConnection::current();
-        $accessToken = $connection?->access_token;
+        $connection = JiraConnection::current();
+        $accessToken = $connection?->getValidAccessToken();
         $cloudId = $connection?->cloud_id;
 
         if (!$accessToken || !$cloudId) {
@@ -579,14 +690,14 @@ if ($assignedIssuesResponse->successful()) {
 
             'jira' => [
                 'cloud_id' => $cloudId,
-            //     'site_url' => $request->session()->get('jira_site_url'),
-            //     'site_name' => $request->session()->get('jira_site_name'),
-            // ],
+                //     'site_url' => $request->session()->get('jira_site_url'),
+                //     'site_name' => $request->session()->get('jira_site_name'),
+                // ],
 
-            // 'issues' => $data['issues'] ?? [],
+                // 'issues' => $data['issues'] ?? [],
 
 
-            'site_url' => $connection->site_url,
+                'site_url' => $connection->site_url,
                 'site_name' => $connection->site_name,
             ],
 
@@ -611,7 +722,7 @@ if ($assignedIssuesResponse->successful()) {
 
         // $accessToken = $jiraConnection['access_token'];
         // $cloudId = $jiraConnection['cloud_id'];
-            // Check if Jira is connected
+        // Check if Jira is connected
         $jiraConnection = JiraConnection::current();
 
         if (!$jiraConnection) {
@@ -662,4 +773,14 @@ if ($assignedIssuesResponse->successful()) {
             'issue' => $issue,
         ]);
     }
+
+
+    public function disconnect(Request $request)
+{
+    JiraConnection::query()->delete();
+
+    return redirect()->route('connectors.index')
+        ->with('jira_disconnected', true)
+        ->with('jira_message', 'Jira has been disconnected.');
+}
 }

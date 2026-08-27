@@ -9,6 +9,8 @@ const qrCodeContainer = document.getElementById('qr-code');
 const qrDeviceId = document.getElementById('qr-device-id');
 const canvas = document.getElementById('displayCanvas');
 const video = document.getElementById('displayVideo');
+const jiraDashboardEl = document.getElementById('jiraDashboard');
+const jiraDashboardImageEl = document.getElementById('jiraDashboardImage');
 const messageDiv = document.getElementById('message');
 const locationDisplay = document.getElementById('location-display');
 const ctx = canvas.getContext('2d');
@@ -228,6 +230,11 @@ async function initApp() {
         // Show actual assigned location/site metadata from the database hierarchy
         locationDisplay.textContent = regData.location ? `Location: ${regData.location}` : 'Location: Assigned';
 
+        if (regData.jira?.dashboard_id) {
+            showJiraDashboard(String(regData.jira.dashboard_id));
+            return;
+        }
+
         // Content execution lifecycle routing
         if (regData.last_content_type === 'slideshow') {
             renderSlideshow(regData.last_content_url, regData.slide_duration_seconds);
@@ -323,7 +330,11 @@ function connectWebSocket(deviceId, deviceAuthUrl) {
             if (data.event === 'content.image') {
                 const payload = JSON.parse(data.data);
 
-                if (payload.type === 'default') {
+                if (payload.type === 'jira_dashboard') {
+                    stopSlideshow();
+                    const dashboardId = payload.image_url;
+                    if (dashboardId) showJiraDashboard(String(dashboardId));
+                } else if (payload.type === 'default') {
                     stopSlideshow();
                     renderImageOnCanvas(defaultContentUrl); // no CONFIG.DEFAULT_CONTENT_URL needed — just use this variable
                 } else if (payload.type === 'slideshow' && payload.slides && payload.slides.length) {
@@ -391,6 +402,7 @@ async function registerDevice(deviceId, hardwareInfo) {
 }
 
 async function renderImageOnCanvas(imageUrl, quiet = false) { // added async
+    closeJiraDashboard();
     if (peerConnection) {
         peerConnection.close();
         peerConnection = null;
@@ -432,6 +444,7 @@ async function renderImageOnCanvas(imageUrl, quiet = false) { // added async
 }
 
 async function renderVideo(videoUrl, onEndedCallback = null) {
+    closeJiraDashboard();
     if (peerConnection) {
         peerConnection.close();
         peerConnection = null;
@@ -485,6 +498,7 @@ function setupScreenShareReceiver(deviceId) {
 
     peerConnection.ontrack = (event) => {
         console.log('Received remote stream');
+        closeJiraDashboard();
         qrScreen.style.display = 'none';
         contentScreen.style.display = 'flex';
         messageDiv.style.display = 'none';
@@ -756,6 +770,7 @@ function renderSlideVideo(videoUrl) {
 }
 
 function renderImageOnCanvasQuiet(imageUrl) {
+    closeJiraDashboard();
     if (peerConnection) {
         peerConnection.close();
         peerConnection = null;
@@ -866,3 +881,60 @@ async function refreshPairingCode() {
 document.addEventListener('mousemove', showTopBar);
 document.addEventListener('touchstart', showTopBar);
 document.addEventListener('keydown', showTopBar);
+
+// ==========================================
+// Jira Dashboard — live screenshot feed
+// ==========================================
+// Shows the *real* Jira dashboard page by polling a server-side screenshot
+// of it (Jira's CSP blocks embedding it in an iframe, and a full
+// navigation there would kill the WebSocket connection this app needs to
+// receive later dashboard-switch pushes).
+let jiraRefreshTimer = null;
+let currentJiraDashboardId = null;
+const JIRA_REFRESH_INTERVAL_MS = 10 * 1000;
+
+function showJiraDashboard(dashboardId) {
+    if (!dashboardId) {
+        console.error('[Jira] Missing dashboard id');
+        return;
+    }
+
+    if (peerConnection) {
+        peerConnection.close();
+        peerConnection = null;
+        video.srcObject = null;
+    }
+    stopSlideshow();
+
+    currentJiraDashboardId = dashboardId;
+    clearInterval(jiraRefreshTimer);
+
+    qrScreen.style.display = 'none';
+    contentScreen.style.display = 'flex';
+    messageDiv.style.display = 'none';
+    canvas.style.display = 'none';
+    video.pause();
+    video.style.display = 'none';
+    jiraDashboardEl.style.display = 'flex';
+
+    refreshJiraScreenshot(dashboardId);
+
+    jiraRefreshTimer = setInterval(() => {
+        if (currentJiraDashboardId === dashboardId) {
+            refreshJiraScreenshot(dashboardId);
+        }
+    }, JIRA_REFRESH_INTERVAL_MS);
+}
+
+function refreshJiraScreenshot(dashboardId) {
+    jiraDashboardImageEl.src =
+        `${CONFIG.BACKEND_HOST}/connectors/jira/dashboard-image/${encodeURIComponent(dashboardId)}?t=${Date.now()}`;
+}
+
+function closeJiraDashboard() {
+    clearInterval(jiraRefreshTimer);
+    jiraRefreshTimer = null;
+    currentJiraDashboardId = null;
+    jiraDashboardEl.style.display = 'none';
+    jiraDashboardImageEl.removeAttribute('src');
+}

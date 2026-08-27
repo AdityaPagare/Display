@@ -12,15 +12,15 @@ class ContentImage implements ShouldBroadcast
 {
     use Dispatchable, SerializesModels;
 
-    public function __construct(
+   public function __construct(
         public string $deviceId,
         public ?string $mediaUrl,
         public string $type = 'image',
         public ?string $contentStartedAt = null,
         public ?array $slides = null,
-        public ?int $slideDurationSeconds = null
+        public ?int $slideDurationSeconds = null,
+        public ?string $siteUrl = null
     ) {}
-
     public function broadcastOn(): PrivateChannel
     {
         return new PrivateChannel("device.{$this->deviceId}");
@@ -32,13 +32,14 @@ class ContentImage implements ShouldBroadcast
     }
 
     public function broadcastWith(): array
-    {
-        return [
-            'image_url' => $this->mediaUrl,
-            'type' => $this->type,
-            'content_started_at' => $this->contentStartedAt,
-            'slides' => $this->slides,
-            'slide_duration_seconds' => $this->slideDurationSeconds,
-        ];
-    }
+{
+    return [
+        'image_url' => $this->mediaUrl,
+        'type' => $this->type,
+        'content_started_at' => $this->contentStartedAt,
+        'slides' => $this->slides,
+        'slide_duration_seconds' => $this->slideDurationSeconds,
+        'site_url' => $this->siteUrl,
+    ];
+}
 }

@@ -326,6 +326,16 @@
                     </div>
 
                     <div class="biorad-modal-body">
+                        <div style="display:flex;gap:8px;margin-bottom:20px;border-bottom:1px solid #EDEDED;padding-bottom:14px;">
+                            <button type="button" id="tabBtnContent" onclick="switchPushTab('content')" style="flex:1;padding:9px 0;border-radius:999px;border:none;background:#00A651;color:#fff;font-size:12.5px;font-weight:700;cursor:pointer;">
+                                <i class="fas fa-cloud-upload-alt"></i> Push Content
+                            </button>
+                            <button type="button" id="tabBtnConnectors" onclick="switchPushTab('connectors')" style="flex:1;padding:9px 0;border-radius:999px;border:1px solid #DCDCDC;background:#fff;color:#555;font-size:12.5px;font-weight:700;cursor:pointer;">
+                                <i class="fas fa-plug"></i> Connectors
+                            </button>
+                        </div>
+
+                        <div id="contentPanel">
                         <div class="biorad-field-group">
                             <label class="biorad-label">Select Image / Video</label>
                             <label class="biorad-file-drop" for="bulkFile">
@@ -421,6 +431,19 @@
                             <div class="biorad-schedule-summary" id="scheduleSummary" style="display:none;">
                                 <i class="fas fa-calendar-check biorad-summary-icon"></i>
                                 <span id="scheduleSummaryText"></span>
+                            <</div>
+                        </div>
+                        </div><!-- /contentPanel -->
+
+                        <div id="connectorsPanel" style="display:none;">
+                            <div class="biorad-field-group">
+                                <label class="biorad-label">Jira Dashboard</label>
+                                <div style="position:relative;">
+                                    <input type="text" id="dashboardSearchInput" class="biorad-input" placeholder="Search dashboards..." autocomplete="off" oninput="filterJiraDashboards(this.value)" onfocus="filterJiraDashboards(this.value)">
+                                    <input type="hidden" id="selectedDashboardId">
+                                    <div id="dashboardSearchResults" style="display:none;position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #DCDCDC;border-radius:8px;margin-top:4px;max-height:220px;overflow-y:auto;z-index:20;box-shadow:0 6px 20px rgba(0,0,0,0.08);"></div>
+                                </div>
+                                <span class="biorad-hint" id="dashboardLoadingHint">Loading dashboards...</span>
                             </div>
                         </div>
                     </div>
@@ -730,6 +753,16 @@
         }
     }
 
+    // function bulkAction() {
+    //     selectedDeviceIds = Array.from(document.querySelectorAll('.row-checkbox:checked')).map(cb => cb.value);
+    //     if (!selectedDeviceIds.length) { 
+    //         showNotification('⚠️ Please select at least one paired device.', 'error'); 
+    //         return; 
+    //     }
+    //     document.getElementById('selectedDeviceCount').textContent = selectedDeviceIds.length + ' device(s) selected ';
+    //     new bootstrap.Modal(document.getElementById('pushContentModal')).show();
+    // }
+
     function bulkAction() {
         selectedDeviceIds = Array.from(document.querySelectorAll('.row-checkbox:checked')).map(cb => cb.value);
         if (!selectedDeviceIds.length) { 
@@ -738,6 +771,127 @@
         }
         document.getElementById('selectedDeviceCount').textContent = selectedDeviceIds.length + ' device(s) selected ';
         new bootstrap.Modal(document.getElementById('pushContentModal')).show();
+    }
+
+    let activeModalTab = 'content';
+    let jiraDashboardsList = [];
+    let jiraDashboardsLoaded = false;
+
+    function switchPushTab(tab) {
+        activeModalTab = tab;
+
+        document.getElementById('tabBtnContent').style.background = tab === 'content' ? '#00A651' : '#fff';
+        document.getElementById('tabBtnContent').style.color = tab === 'content' ? '#fff' : '#555';
+        document.getElementById('tabBtnContent').style.border = tab === 'content' ? 'none' : '1px solid #DCDCDC';
+
+        document.getElementById('tabBtnConnectors').style.background = tab === 'connectors' ? '#00A651' : '#fff';
+        document.getElementById('tabBtnConnectors').style.color = tab === 'connectors' ? '#fff' : '#555';
+        document.getElementById('tabBtnConnectors').style.border = tab === 'connectors' ? 'none' : '1px solid #DCDCDC';
+
+        document.getElementById('contentPanel').style.display = tab === 'content' ? 'block' : 'none';
+        document.getElementById('connectorsPanel').style.display = tab === 'connectors' ? 'block' : 'none';
+
+        const submitBtn = document.getElementById('btnPushContent');
+        submitBtn.querySelector('.btn-text').textContent = tab === 'connectors' ? 'Push Dashboard' : 'Push Content';
+        submitBtn.onclick = tab === 'connectors' ? pushBulkDashboard : pushBulkContent;
+
+        if (tab === 'connectors' && !jiraDashboardsLoaded) {
+            loadJiraDashboardsForModal();
+        }
+    }
+
+    async function loadJiraDashboardsForModal() {
+        const hint = document.getElementById('dashboardLoadingHint');
+        try {
+            const res = await fetch('{{ route('jira.dashboards') }}', { headers: { 'Accept': 'application/json' } });
+            const data = await res.json();
+
+            if (!res.ok || !data.success) {
+                hint.textContent = data.message || 'Jira is not connected. Connect it from the Connectors page first.';
+                return;
+            }
+
+            jiraDashboardsList = data.dashboards?.dashboards || [];
+            jiraDashboardsLoaded = true;
+            hint.textContent = `${jiraDashboardsList.length} dashboard(s) available — start typing to search.`;
+        } catch (e) {
+            hint.textContent = 'Failed to load dashboards.';
+        }
+    }
+
+    function filterJiraDashboards(query) {
+        const resultsBox = document.getElementById('dashboardSearchResults');
+        const q = query.trim().toLowerCase();
+
+        const matches = q
+            ? jiraDashboardsList.filter(d => d.name.toLowerCase().includes(q))
+            : jiraDashboardsList;
+
+        if (!matches.length) {
+            resultsBox.innerHTML = '<div style="padding:10px 14px;color:#999;font-size:12.5px;">No dashboards found</div>';
+        } else {
+            resultsBox.innerHTML = matches.map(d => `
+                <div onclick="selectJiraDashboard('${d.id}', '${d.name.replace(/'/g, "\\'")}')"
+                     style="padding:10px 14px;font-size:13px;cursor:pointer;border-bottom:1px solid #F2F2F2;"
+                     onmouseover="this.style.background='#F6FAF8'" onmouseout="this.style.background='#fff'">
+                    ${d.name}
+                </div>
+            `).join('');
+        }
+        resultsBox.style.display = 'block';
+    }
+
+    function selectJiraDashboard(id, name) {
+        document.getElementById('selectedDashboardId').value = id;
+        document.getElementById('dashboardSearchInput').value = name;
+        document.getElementById('dashboardSearchResults').style.display = 'none';
+    }
+
+    document.addEventListener('click', function (e) {
+        const wrap = document.getElementById('dashboardSearchInput');
+        const results = document.getElementById('dashboardSearchResults');
+        if (wrap && results && !wrap.contains(e.target) && !results.contains(e.target)) {
+            results.style.display = 'none';
+        }
+    });
+
+    async function pushBulkDashboard() {
+        const dashboardId = document.getElementById('selectedDashboardId').value;
+        const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+        const submitBtn = document.getElementById('btnPushContent');
+
+        if (!selectedDeviceIds.length) { showNotification('⚠️ No target screens flagged.', 'error'); return; }
+        if (!dashboardId) { showNotification('⚠️ Please select a Jira dashboard.', 'error'); return; }
+
+        submitBtn.disabled = true;
+        submitBtn.querySelector('.btn-text').textContent = 'Pushing...';
+        showLoadingOverlay('Pushing dashboard to selected devices...');
+
+        try {
+            const res = await fetch('{{ route('jira.assign-dashboard') }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                body: JSON.stringify({ dashboard_id: dashboardId, device_ids: selectedDeviceIds }),
+            });
+            const data = await res.json();
+            hideLoadingOverlay();
+
+            if (res.ok && data.success) {
+                showNotification('🚀 ' + data.message);
+                bootstrap.Modal.getInstance(document.getElementById('pushContentModal')).hide();
+                document.querySelectorAll('.row-checkbox').forEach(cb => cb.checked = false);
+                updateSelectedCount();
+                window.location.reload();
+            } else {
+                showNotification('❌ ' + (data.message || 'Push failed.'), 'error');
+            }
+        } catch (e) {
+            hideLoadingOverlay();
+            showNotification('❌ Communication drop during background data request.', 'error');
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.querySelector('.btn-text').textContent = activeModalTab === 'connectors' ? 'Push Dashboard' : 'Push Content';
+        }
     }
 
     // ─── AJAX HANDLER: BULK FILE UPLOAD & PUSH CONTENT ───────────────────────
@@ -984,7 +1138,7 @@
     });
 
     // Clear input state resets whenever modal drops from screen
-    document.getElementById('pushContentModal').addEventListener('hidden.bs.modal', function () {
+   document.getElementById('pushContentModal').addEventListener('hidden.bs.modal', function () {
         document.getElementById('is_scheduled').checked = false;
         document.getElementById('schedulingOptionsBox').style.display = 'none';
         document.getElementById('schedStartDate').value = '';
@@ -994,6 +1148,9 @@
         document.querySelectorAll('input[name="schedDays"]').forEach(cb => cb.checked = false);
         const submitBtnText = document.querySelector('#btnPushContent .btn-text');
         if (submitBtnText) submitBtnText.textContent = 'Push Content';
+        switchPushTab('content');
+        document.getElementById('dashboardSearchInput').value = '';
+        document.getElementById('selectedDashboardId').value = '';
     });
 
     let activeDeleteId = null;

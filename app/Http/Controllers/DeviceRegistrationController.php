@@ -143,6 +143,12 @@ class DeviceRegistrationController extends Controller
             'content_started_at' => $device->content_started_at?->toIso8601String(),
             'default_content' => url('/welcome.png'),//URL::temporarySignedRoute('content.show', now()->addHours(24), ['filename' => 'welcome.png']),
             'device_auth_url' => URL::temporarySignedRoute('device.broadcast.auth',now()->addHours(24),['device_id' => $device->device_id]),
+            'jira' => $device->last_content_type === 'jira_dashboard'
+    ? [
+        'site_url' => \App\Models\JiraConnection::current()?->site_url,
+        'dashboard_id' => $device->jira_dashboard_id,
+    ]
+    : null,
         ]);
 
         

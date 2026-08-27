@@ -40,6 +40,7 @@ class Device extends Model implements Authenticatable, JWTSubject
         'content_started_at',
         'last_seen_at',
         'last_sequence_id',
+        'jira_dashboard_id',
     ];
 
     protected $casts = [

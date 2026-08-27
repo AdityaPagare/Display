@@ -9,6 +9,8 @@ const qrCodeContainer = document.getElementById('qr-code');
 const qrDeviceId = document.getElementById('qr-device-id');
 const canvas = document.getElementById('displayCanvas');
 const video = document.getElementById('displayVideo');
+const jiraDashboardEl = document.getElementById('jiraDashboard');
+const jiraDashboardImageEl = document.getElementById('jiraDashboardImage');
 const messageDiv = document.getElementById('message');
 const locationDisplay = document.getElementById('location-display');
 const ctx = canvas.getContext('2d');
@@ -459,23 +461,26 @@ async function initApp() {
     
     const hardwareInfo = await getPlatformHardwareInfo();
 
-    // ==========================================
-    // Jira Dashboard Test
-    // ==========================================
-   const jiraDashboard = await fetchJiraDashboard();
+  
 
-if (jiraDashboard) {
-    console.log('=================================');
-    console.log('[Jira] Dashboard loaded successfully');
-    console.log('[Jira] Dashboard ID:', jiraDashboard.dashboard.id);
-    console.log('[Jira] Dashboard Name:', jiraDashboard.dashboard.name);
-    console.log('[Jira] Gadgets:', jiraDashboard.dashboard.gadgets);
-    console.log('=================================');
-} else {
-    console.warn('[Jira] Dashboard could not be loaded');
-}
+ 
 
     const regData = await registerDevice(deviceId, hardwareInfo);
+
+    console.log('[Jira] FULL registration response:', regData);
+console.log('[Jira] Jira data:', regData.jira);
+console.log('[Jira] Dashboard ID:', regData.jira?.dashboard_id);
+console.log('[Jira] Site URL:', regData.jira?.site_url);
+
+    // ==========================================
+    // Jira Dashboard — load this device's assigned dashboard, if any
+    // ==========================================
+    const jiraDashboardId = regData.jira?.dashboard_id;
+
+if (jiraDashboardId) {
+    console.log('[Jira] Assigned dashboard:', jiraDashboardId);
+    
+}
 
     if (typeof webOS !== 'undefined') {
         console.log('[BioDisplay][webOS] Device registration completed');
@@ -525,13 +530,16 @@ if (jiraDashboard) {
     // SHOW JIRA DASHBOARD
     // ==========================================
 
-    if (jiraDashboard) {
+    if (regData.jira?.dashboard_id) {
 
-        console.log('[Jira] Showing dashboard on TV');
+    console.log(
+        '[Jira] Opening live Jira dashboard:',
+        regData.jira?.dashboard_id
+    );
 
-        renderJiraDashboard(jiraDashboard);
-
-    } else {
+    showJiraDashboard(String(regData.jira.dashboard_id));
+    return;
+} else {
 
         console.warn('[Jira] Dashboard unavailable - showing normal content');
 
@@ -606,84 +614,197 @@ function connectWebSocket(deviceId, deviceAuthUrl) {
         console.log('WebSocket connection opened, waiting for socket_id...');
     };
 
-    ws.onmessage = async (msg) => {
-        try {
-            const data = JSON.parse(msg.data);
-            console.log('WS message:', data);
+  ws.onmessage = async (msg) => {
+    try {
+        const data = JSON.parse(msg.data);
+        console.log('WS message:', data);
 
-            // Handle the initial connection handshake — this is where socket_id arrives
-            if (data.event === 'pusher:connection_established') {
-                const connData = JSON.parse(data.data);
-                const socketId = connData.socket_id;
-                const channelName = `private-device.${deviceId}`;
+        // ==========================================
+        // Pusher connection established
+        // ==========================================
+        if (data.event === 'pusher:connection_established') {
+            const connData = JSON.parse(data.data);
+            const socketId = connData.socket_id;
+            const channelName = `private-device.${deviceId}`;
 
-                // Ask our backend to authorize this specific socket + channel
-                const authResp = await fetch(deviceAuthUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: new URLSearchParams({
-                        socket_id: socketId,
-                        channel_name: channelName,
-                    }),
-                });
+            const authResp = await fetch(deviceAuthUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded'
+                },
+                body: new URLSearchParams({
+                    socket_id: socketId,
+                    channel_name: channelName,
+                }),
+            });
 
-                if (!authResp.ok) {
-                    console.error('Channel auth failed:', authResp.status);
-                    return;
-                }
-
-                const authData = await authResp.json();
-
-                console.log('Subscribing to private channel:', channelName);
-                ws.send(JSON.stringify({
-                    event: 'pusher:subscribe',
-                    data: {
-                        channel: channelName,
-                        auth: authData.auth,
-                    },
-                }));
+            if (!authResp.ok) {
+                console.error(
+                    'Channel auth failed:',
+                    authResp.status
+                );
                 return;
             }
 
-            if (data.event === 'content.image') {
-                const payload = JSON.parse(data.data);
+            const authData = await authResp.json();
 
-                if (payload.type === 'default') {
-                    stopSlideshow();
-                    renderImageOnCanvas(defaultContentUrl); // no CONFIG.DEFAULT_CONTENT_URL needed — just use this variable
-                } else if (payload.type === 'slideshow' && payload.slides && payload.slides.length) {
-                    renderSlideshow(payload.slides, payload.slide_duration_seconds);
-                } else {
-                    stopSlideshow();
-                    payload.type === 'video' ? renderVideo(payload.image_url) : renderImageOnCanvas(payload.image_url);
-                }
-                
-            }
-            if (data.event === 'device.paired') {
-                console.log('Device just paired! Switching screens.');
-                startHeartbeat(deviceId);
-                const payload = JSON.parse(data.data);
-                if (payload.device_secret) {
-                    saveDeviceSecret(payload.device_secret,payload.device_token);
-                    console.log('Device secret received and stored.');
-                }
+            console.log(
+                'Subscribing to private channel:',
+                channelName
+            );
 
-                statusBadge.textContent = '● Registered';
-                statusBadge.className = 'status-registered';
-                qrScreen.style.display = 'none';
-                contentScreen.style.display = 'flex';
-                locationDisplay.textContent = 'Location: Assigned';
-                messageDiv.style.display = 'block';
-                messageDiv.textContent = 'Paired! Waiting for content...';
-            }
-            if (data.event === 'screenshare.signal') {
-                const payload = JSON.parse(data.data);
-                handleScreenShareSignal(currentDeviceId, payload.type, payload.payload, payload.sender);
-            }
-        } catch (e) {
-            console.error('WS message parse error:', e);
+            ws.send(JSON.stringify({
+                event: 'pusher:subscribe',
+                data: {
+                    channel: channelName,
+                    auth: authData.auth,
+                },
+            }));
+
+            return;
         }
-    };
+
+        // ==========================================
+        // Content update
+        // ==========================================
+        if (data.event === 'content.image') {
+
+            const payload = JSON.parse(data.data);
+
+            console.log('[Content] Received payload:', payload);
+
+            // ==========================================
+            // JIRA DASHBOARD
+            // ==========================================
+            if (payload.type === 'jira_dashboard') {
+
+                stopSlideshow();
+
+                const dashboardId = payload.image_url;
+
+                console.log('[Jira] Dashboard assignment received:', dashboardId);
+
+                if (!dashboardId) {
+                    console.warn('[Jira] No dashboard ID received');
+                    return;
+                }
+
+                showJiraDashboard(String(dashboardId));
+
+                return;
+            }
+
+            // ==========================================
+            // DEFAULT CONTENT
+            // ==========================================
+            if (payload.type === 'default') {
+
+                stopSlideshow();
+
+                renderImageOnCanvas(defaultContentUrl);
+
+                return;
+            }
+
+            // ==========================================
+            // SLIDESHOW
+            // ==========================================
+            if (
+                payload.type === 'slideshow' &&
+                payload.slides &&
+                payload.slides.length
+            ) {
+
+                renderSlideshow(
+                    payload.slides,
+                    payload.slide_duration_seconds
+                );
+
+                return;
+            }
+
+            // ==========================================
+            // VIDEO / IMAGE
+            // ==========================================
+            stopSlideshow();
+
+            if (payload.type === 'video') {
+
+                renderVideo(payload.image_url);
+
+            } else {
+
+                renderImageOnCanvas(payload.image_url);
+            }
+
+            return;
+        }
+
+        // ==========================================
+        // DEVICE PAIRED
+        // ==========================================
+        if (data.event === 'device.paired') {
+
+            console.log(
+                'Device just paired! Switching screens.'
+            );
+
+            startHeartbeat(deviceId);
+
+            const payload = JSON.parse(data.data);
+
+            if (payload.device_secret) {
+
+                saveDeviceSecret(
+                    payload.device_secret,
+                    payload.device_token
+                );
+
+                console.log(
+                    'Device secret received and stored.'
+                );
+            }
+
+            statusBadge.textContent = '● Registered';
+            statusBadge.className = 'status-registered';
+
+            qrScreen.style.display = 'none';
+            contentScreen.style.display = 'flex';
+
+            locationDisplay.textContent = 'Location: Assigned';
+
+            messageDiv.style.display = 'block';
+            messageDiv.textContent =
+                'Paired! Waiting for content...';
+
+            return;
+        }
+
+        // ==========================================
+        // SCREEN SHARE
+        // ==========================================
+        if (data.event === 'screenshare.signal') {
+
+            const payload = JSON.parse(data.data);
+
+            handleScreenShareSignal(
+                currentDeviceId,
+                payload.type,
+                payload.payload,
+                payload.sender
+            );
+
+            return;
+        }
+
+    } catch (e) {
+
+        console.error(
+            'WS message parse error:',
+            e
+        );
+    }
+};
 
     ws.onerror = (err) => console.error('WebSocket error encounters:', err);
     ws.onclose = () => {
@@ -692,420 +813,71 @@ function connectWebSocket(deviceId, deviceAuthUrl) {
     };
 }
 
-// ==========================================
-// Jira Dashboard
-// ==========================================
-async function fetchJiraDashboard(dashboardId) {
-    try {
-        console.log('[Jira] Fetching dashboard...');
 
-        const response = await fetch(
-           `${CONFIG.BACKEND_HOST}/connectors/jira/dashboard/10000`,
-        // `${CONFIG.BACKEND_HOST}/connectors/jira/dashboard/${dashboardId}`,
-            {
-                method: 'GET',
-                credentials: 'include',
-                headers: {
-                    'Accept': 'application/json'
-                }
-            }
-        );
 
-        if (!response.ok) {
-            throw new Error(
-                `Jira dashboard request failed: ${response.status}`
-            );
-        }
 
-        const data = await response.json();
 
-        console.log('[Jira] Dashboard response:', data);
 
-        if (!data.success) {
-            throw new Error(
-                data.message || 'Failed to load Jira dashboard'
-            );
-        }
+// Shows the *real* Jira dashboard page — not a recreation of it — by
+// polling a server-side screenshot of it. Jira's CSP blocks embedding the
+// page in an iframe from our domain, and a full top-level navigation there
+// would tear down this script and the WebSocket connection with it, so the
+// display could never receive a later dashboard-switch push. Polling an
+// image keeps this page (and the socket) alive, so showJiraDashboard() can
+// just be called again with a new id when a push arrives.
+let jiraRefreshTimer = null;
+let currentJiraDashboardId = null;
+const JIRA_REFRESH_INTERVAL_MS = 10 * 1000;
 
-        return data;
-
-    } catch (error) {
-        console.error('[Jira] Dashboard fetch failed:', error);
-        return null;
-    }
-}
-function renderJiraDashboard(dashboard) {
-    if (!dashboard) {
-        console.error('[Jira] No dashboard data to render');
+function showJiraDashboard(dashboardId) {
+    if (!dashboardId) {
+        console.error('[Jira] Missing dashboard id');
         return;
     }
 
-    console.log('[Jira] Rendering dashboard:', dashboard.name);
+    if (peerConnection) {
+        peerConnection.close();
+        peerConnection = null;
+        video.srcObject = null;
+    }
+    stopSlideshow();
+
+    currentJiraDashboardId = dashboardId;
+    clearInterval(jiraRefreshTimer);
 
     qrScreen.style.display = 'none';
     contentScreen.style.display = 'flex';
-
-    // Hide existing media elements
-    canvas.style.display = 'none';
-    video.style.display = 'none';
     messageDiv.style.display = 'none';
-
-    // Create dashboard container
-    let jiraContainer = document.getElementById('jira-dashboard');
-
-    if (!jiraContainer) {
-        jiraContainer = document.createElement('div');
-        jiraContainer.id = 'jira-dashboard';
-
-        jiraContainer.style.width = '100%';
-        jiraContainer.style.height = '100%';
-        jiraContainer.style.overflow = 'auto';
-        jiraContainer.style.background = '#ffffff';
-        jiraContainer.style.color = '#172b4d';
-        jiraContainer.style.padding = '30px';
-        jiraContainer.style.boxSizing = 'border-box';
-        jiraContainer.style.fontFamily = 'Arial, sans-serif';
-
-        contentScreen.appendChild(jiraContainer);
-    }
-
-    jiraContainer.innerHTML = '';
-
-    // Dashboard title
-    const title = document.createElement('h1');
-    title.textContent = dashboard.name || 'Jira Dashboard';
-
-    title.style.margin = '0 0 25px 0';
-    title.style.fontSize = '36px';
-
-    jiraContainer.appendChild(title);
-
-    // Gadget grid
-    const grid = document.createElement('div');
-
-    grid.style.display = 'grid';
-    grid.style.gridTemplateColumns = 'repeat(2, 1fr)';
-    grid.style.gap = '20px';
-
-    jiraContainer.appendChild(grid);
-
-    const gadgets = dashboard.gadgets || [];
-
-    gadgets.forEach((gadget) => {
-        const card = document.createElement('div');
-
-        card.style.background = '#f4f5f7';
-        card.style.border = '1px solid #dfe1e6';
-        card.style.borderRadius = '10px';
-        card.style.padding = '20px';
-        card.style.minHeight = '180px';
-        card.style.boxSizing = 'border-box';
-
-        const gadgetTitle = document.createElement('h2');
-
-        gadgetTitle.textContent =
-            gadget.title || gadget.type || 'Jira Gadget';
-
-        gadgetTitle.style.marginTop = '0';
-        gadgetTitle.style.fontSize = '24px';
-
-        card.appendChild(gadgetTitle);
-
-        // Assigned to Me
-        if (gadget.type === 'assigned-to-me') {
-            const issues = gadget.data?.issues || [];
-
-            if (!issues.length) {
-                const empty = document.createElement('p');
-                empty.textContent = 'No assigned issues';
-                card.appendChild(empty);
-            } else {
-                issues.forEach((issue) => {
-                    const issueDiv = document.createElement('div');
-
-                    issueDiv.style.padding = '10px 0';
-                    issueDiv.style.borderBottom = '1px solid #ddd';
-
-                    issueDiv.innerHTML = `
-                        <strong>${issue.key || ''}</strong>
-                        <span> - ${issue.summary || ''}</span>
-                        <br>
-                        <small>
-                            Status: ${issue.status?.name || 'N/A'}
-                            |
-                            Priority: ${issue.priority?.name || 'N/A'}
-                        </small>
-                    `;
-
-                    card.appendChild(issueDiv);
-                });
-            }
-        }
-
-        // Introduction gadget
-        else if (gadget.type === 'introduction') {
-            const message = document.createElement('p');
-
-            message.textContent =
-                gadget.data?.message || 'Welcome to Jira';
-
-            message.style.fontSize = '20px';
-
-            card.appendChild(message);
-        }
-
-        // Project gadget
-        else if (gadget.type === 'project') {
-            const text = document.createElement('p');
-
-            text.textContent = 'Project information';
-
-            card.appendChild(text);
-        }
-
-        // Activity stream
-        else if (gadget.type === 'activity-stream') {
-            const text = document.createElement('p');
-
-            text.textContent = 'Activity stream';
-
-            card.appendChild(text);
-        }
-
-        // Unknown gadget
-        else {
-            const text = document.createElement('p');
-
-            text.textContent =
-                `Gadget type: ${gadget.type || 'unknown'}`;
-
-            card.appendChild(text);
-        }
-
-        grid.appendChild(card);
-    });
-
-    console.log('[Jira] Dashboard rendered successfully');
-}
-
-// ==========================================
-// Jira Dashboard Renderer
-// ==========================================
-
-function renderJiraDashboard(jiraData) {
-
-    if (!jiraData || !jiraData.dashboard) {
-        console.warn('[Jira] No dashboard data available');
-        return;
-    }
-
-    const dashboard = jiraData.dashboard;
-
-    const dashboardElement = document.getElementById('jira-dashboard');
-    const titleElement = document.getElementById('jira-dashboard-title');
-    const siteElement = document.getElementById('jira-dashboard-site');
-    const gadgetsElement = document.getElementById('jira-gadgets');
-
-    if (!dashboardElement || !gadgetsElement) {
-        console.error('[Jira] Dashboard DOM elements not found');
-        return;
-    }
-
-    // Show dashboard
-    dashboardElement.style.display = 'block';
-
-    // Hide normal content
     canvas.style.display = 'none';
+    video.pause();
     video.style.display = 'none';
+    jiraDashboardEl.style.display = 'flex';
 
-    if (messageDiv) {
-        messageDiv.style.display = 'none';
-    }
+    refreshJiraScreenshot(dashboardId);
 
-    // Dashboard title
-    titleElement.textContent =
-        dashboard.name || 'Jira Dashboard';
-
-    // Jira site
-    if (jiraData.jira) {
-        siteElement.textContent =
-            jiraData.jira.site_name ||
-            jiraData.jira.site_url ||
-            '';
-    }
-
-    // Clear old gadgets
-    gadgetsElement.innerHTML = '';
-
-    // Render each gadget
-    const gadgets = dashboard.gadgets || [];
-
-    console.log('[Jira] Rendering', gadgets.length, 'gadgets');
-
-    gadgets.forEach((gadget) => {
-
-        const gadgetElement = document.createElement('div');
-        gadgetElement.className = 'jira-gadget';
-
-        const title = document.createElement('div');
-        title.className = 'jira-gadget-title';
-        title.textContent = gadget.title || 'Jira Gadget';
-
-        gadgetElement.appendChild(title);
-
-        // Introduction gadget
-        if (gadget.type === 'introduction') {
-
-            const welcome = document.createElement('div');
-            welcome.className = 'jira-welcome';
-
-            welcome.textContent =
-                gadget.data?.message || 'Welcome to Jira';
-
-            gadgetElement.appendChild(welcome);
+    jiraRefreshTimer = setInterval(() => {
+        if (currentJiraDashboardId === dashboardId) {
+            refreshJiraScreenshot(dashboardId);
         }
-
-        // Assigned to Me gadget
-        else if (gadget.type === 'assigned-to-me') {
-
-            const issues = gadget.data?.issues || [];
-
-            if (issues.length === 0) {
-
-                const empty = document.createElement('div');
-                empty.className = 'jira-gadget-empty';
-                empty.textContent = 'No issues assigned to you.';
-
-                gadgetElement.appendChild(empty);
-
-            } else {
-
-                const issueContainer = document.createElement('div');
-                issueContainer.className = 'jira-issues';
-
-                issues.forEach((issue) => {
-
-                    const issueElement =
-                        document.createElement('div');
-
-                    issueElement.className = 'jira-issue';
-
-                    issueElement.innerHTML = `
-                        <div class="jira-issue-key">
-                            ${escapeHtml(issue.key || '')}
-                        </div>
-
-                        <div class="jira-issue-summary">
-                            ${escapeHtml(issue.summary || '')}
-                        </div>
-
-                        <div class="jira-issue-status">
-                            Status:
-                            ${escapeHtml(issue.status?.name || 'Unknown')}
-                        </div>
-                    `;
-
-                    issueContainer.appendChild(issueElement);
-                });
-
-                gadgetElement.appendChild(issueContainer);
-            }
-        }
-
-        // Project gadget
-        else if (gadget.type === 'project') {
-
-            const projectList =
-                document.createElement('div');
-
-            projectList.className =
-                'jira-project-list';
-
-            const projects =
-                gadget.data?.projects || [];
-
-            if (projects.length === 0) {
-
-                const empty =
-                    document.createElement('div');
-
-                empty.className =
-                    'jira-gadget-empty';
-
-                empty.textContent =
-                    'Project information is not available yet.';
-
-                projectList.appendChild(empty);
-
-            } else {
-
-                projects.forEach((project) => {
-
-                    const item =
-                        document.createElement('div');
-
-                    item.className =
-                        'jira-project-item';
-
-                    item.textContent =
-                        project.name ||
-                        project.key ||
-                        'Project';
-
-                    projectList.appendChild(item);
-                });
-            }
-
-            gadgetElement.appendChild(projectList);
-        }
-
-        // Activity stream
-        else if (gadget.type === 'activity-stream') {
-
-            const activity =
-                document.createElement('div');
-
-            activity.className =
-                'jira-activity';
-
-            activity.textContent =
-                'Activity stream';
-
-            gadgetElement.appendChild(activity);
-        }
-
-        // Unknown gadget
-        else {
-
-            const empty =
-                document.createElement('div');
-
-            empty.className =
-                'jira-gadget-empty';
-
-            empty.textContent =
-                'Unsupported Jira gadget';
-
-            gadgetElement.appendChild(empty);
-        }
-
-        gadgetsElement.appendChild(gadgetElement);
-    });
-
-    console.log('[Jira] Dashboard rendered on screen');
+    }, JIRA_REFRESH_INTERVAL_MS);
 }
 
-
-// Prevent Jira data from being inserted as raw HTML
-function escapeHtml(value) {
-
-    return String(value)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
+function refreshJiraScreenshot(dashboardId) {
+    // Cache-bust so the TV always requests a fresh capture rather than reusing a stale browser-cached image.
+    jiraDashboardImageEl.src =
+        `${CONFIG.BACKEND_HOST}/connectors/jira/dashboard-image/${encodeURIComponent(dashboardId)}?t=${Date.now()}`;
 }
+
+// Hides the Jira dashboard and stops its refresh timer whenever a non-Jira
+// content type takes over the screen.
+function closeJiraDashboard() {
+    clearInterval(jiraRefreshTimer);
+    jiraRefreshTimer = null;
+    currentJiraDashboardId = null;
+    jiraDashboardEl.style.display = 'none';
+    jiraDashboardImageEl.removeAttribute('src');
+}
+
 
 // ==========================================
 // 7. Data Sync (Register & Render Engines)
@@ -1131,6 +903,7 @@ async function registerDevice(deviceId, hardwareInfo) {
 }
 
 async function renderImageOnCanvas(imageUrl, quiet = false) { // added async
+    closeJiraDashboard();
     if (peerConnection) {
         peerConnection.close();
         peerConnection = null;
@@ -1172,6 +945,7 @@ async function renderImageOnCanvas(imageUrl, quiet = false) { // added async
 }
 
 async function renderVideo(videoUrl, onEndedCallback = null) {
+    closeJiraDashboard();
     if (peerConnection) {
         peerConnection.close();
         peerConnection = null;
@@ -1225,6 +999,7 @@ function setupScreenShareReceiver(deviceId) {
 
     peerConnection.ontrack = (event) => {
         console.log('Received remote stream');
+        closeJiraDashboard();
         qrScreen.style.display = 'none';
         contentScreen.style.display = 'flex';
         messageDiv.style.display = 'none';
@@ -1434,7 +1209,7 @@ async function ensureFreshToken(deviceId) {
             const res = await signedFetch(`${CONFIG.BACKEND_HOST}/api/devices/${deviceId}/refresh-token`, {});
             if (res.ok) {
                 const data = await res.json();
-                saveDeviceCredentials(secret, data.device_token);
+               saveDeviceSecret(secret, data.device_token);
                 console.log('Device token refreshed.');
             } else {
                 console.warn('Token refresh failed:', res.status);
@@ -1496,6 +1271,7 @@ function renderSlideVideo(videoUrl) {
 }
 
 function renderImageOnCanvasQuiet(imageUrl) {
+    closeJiraDashboard();
     if (peerConnection) {
         peerConnection.close();
         peerConnection = null;

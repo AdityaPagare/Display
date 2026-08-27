@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::table('devices', function (Blueprint $table) {
             $table->string('jira_dashboard_id')
                 ->nullable()
-                ->after('last_content_type');
+                ->after('last_content_type'); 
         });
     }
 
