@@ -11,6 +11,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ContentScheduleController;
 use App\Http\Controllers\Connectors\JiraController;
 use App\Http\Controllers\ConnectorController;
+use App\Http\Controllers\Connectors\PowerBiController;
 
 
 // Route::get('/', function () {
@@ -91,6 +92,29 @@ Route::post('/connectors/jira/assign-dashboard', [JiraController::class, 'assign
 
 Route::delete('/connectors/jira/disconnect', [JiraController::class, 'disconnect'])
     ->name('jira.disconnect');
+
+
+    // Power BI delegated OAuth 2.0
+Route::get('/connectors/powerbi/connect', [PowerBiController::class, 'connect'])
+->name('powerbi.connect');
+
+Route::get('/connectors/powerbi/callback', [PowerBiController::class, 'callback'])
+    ->name('powerbi.callback');
+
+Route::get('/connectors/powerbi/workspaces', [PowerBiController::class, 'workspaces'])
+    ->name('powerbi.workspaces');
+
+Route::get('/connectors/powerbi/workspaces/{workspaceId}/reports', [PowerBiController::class, 'reports'])
+    ->name('powerbi.reports');
+
+Route::post('/connectors/powerbi/assign-report', [PowerBiController::class, 'assignReport'])
+    ->name('powerbi.assign-report');
+
+Route::get('/connectors/powerbi/device/{deviceId}', [PowerBiController::class, 'deviceReport'])
+    ->name('powerbi.device.report');
+
+Route::delete('/connectors/powerbi/disconnect', [PowerBiController::class, 'disconnect'])
+    ->name('powerbi.disconnect');
 
     
 

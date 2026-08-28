@@ -436,15 +436,71 @@
                         </div><!-- /contentPanel -->
 
                         <div id="connectorsPanel" style="display:none;">
-                            <div class="biorad-field-group">
-                                <label class="biorad-label">Jira Dashboard</label>
-                                <div style="position:relative;">
-                                    <input type="text" id="dashboardSearchInput" class="biorad-input" placeholder="Search dashboards..." autocomplete="off" oninput="filterJiraDashboards(this.value)" onfocus="filterJiraDashboards(this.value)">
-                                    <input type="hidden" id="selectedDashboardId">
-                                    <div id="dashboardSearchResults" style="display:none;position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #DCDCDC;border-radius:8px;margin-top:4px;max-height:220px;overflow-y:auto;z-index:20;box-shadow:0 6px 20px rgba(0,0,0,0.08);"></div>
+
+                            <!-- Connector type chooser -->
+                            <div id="connectorChooser" style="display:flex;gap:10px;">
+                                <div onclick="selectConnectorType('jira')" class="connector-choice-block" style="flex:1;border:1.5px solid #E4E4E4;border-radius:12px;padding:18px 10px;text-align:center;cursor:pointer;transition:all 0.15s ease;" onmouseover="this.style.borderColor='#00A651';this.style.background='#F6FAF8'" onmouseout="this.style.borderColor='#E4E4E4';this.style.background='#fff'">
+                                    <i class="fab fa-jira" style="font-size:24px;color:#1868DB;"></i>
+                                    <div style="margin-top:8px;font-size:12.5px;font-weight:700;color:#222;">Jira</div>
                                 </div>
-                                <span class="biorad-hint" id="dashboardLoadingHint">Loading dashboards...</span>
+                                <div onclick="selectConnectorType('powerbi')" class="connector-choice-block" style="flex:1;border:1.5px solid #E4E4E4;border-radius:12px;padding:18px 10px;text-align:center;cursor:pointer;transition:all 0.15s ease;" onmouseover="this.style.borderColor='#00A651';this.style.background='#F6FAF8'" onmouseout="this.style.borderColor='#E4E4E4';this.style.background='#fff'">
+                                    <i class="fas fa-chart-bar" style="font-size:24px;color:#F2C811;"></i>
+                                    <div style="margin-top:8px;font-size:12.5px;font-weight:700;color:#222;">Power BI</div>
+                                </div>
+                                <div onclick="selectConnectorType('sharepoint')" class="connector-choice-block" style="flex:1;border:1.5px solid #E4E4E4;border-radius:12px;padding:18px 10px;text-align:center;cursor:pointer;transition:all 0.15s ease;" onmouseover="this.style.borderColor='#00A651';this.style.background='#F6FAF8'" onmouseout="this.style.borderColor='#E4E4E4';this.style.background='#fff'">
+                                    <i class="fas fa-cloud" style="font-size:24px;color:#038387;"></i>
+                                    <div style="margin-top:8px;font-size:12.5px;font-weight:700;color:#222;">SharePoint</div>
+                                </div>
                             </div>
+
+                            <!-- Jira sub-panel -->
+                            <div id="jiraConnectorPanel" style="display:none;">
+                                <span onclick="showConnectorChooser()" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#797979;cursor:pointer;margin-bottom:14px;"><i class="fas fa-arrow-left"></i> Back</span>
+                                <div class="biorad-field-group">
+                                    <label class="biorad-label">Jira Dashboard</label>
+                                    <div style="position:relative;">
+                                        <input type="text" id="dashboardSearchInput" class="biorad-input" placeholder="Search dashboards..." autocomplete="off" oninput="filterJiraDashboards(this.value)" onfocus="filterJiraDashboards(this.value)">
+                                        <input type="hidden" id="selectedDashboardId">
+                                        <div id="dashboardSearchResults" style="display:none;position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #DCDCDC;border-radius:8px;margin-top:4px;max-height:220px;overflow-y:auto;z-index:20;box-shadow:0 6px 20px rgba(0,0,0,0.08);"></div>
+                                    </div>
+                                    <span class="biorad-hint" id="dashboardLoadingHint">Loading dashboards...</span>
+                                </div>
+                            </div>
+
+                            <!-- Power BI sub-panel -->
+                            <div id="powerbiConnectorPanel" style="display:none;">
+                                <span onclick="showConnectorChooser()" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#797979;cursor:pointer;margin-bottom:14px;"><i class="fas fa-arrow-left"></i> Back</span>
+                                <div class="biorad-field-group">
+                                    <label class="biorad-label">Power BI Workspace</label>
+                                    <div style="position:relative;">
+                                        <input type="text" id="powerbiWorkspaceSearchInput" class="biorad-input" placeholder="Search workspaces..." autocomplete="off" oninput="filterPowerBiWorkspaces(this.value)" onfocus="filterPowerBiWorkspaces(this.value)">
+                                        <input type="hidden" id="selectedPowerBiWorkspaceId">
+                                        <div id="powerbiWorkspaceSearchResults" style="display:none;position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #DCDCDC;border-radius:8px;margin-top:4px;max-height:220px;overflow-y:auto;z-index:20;box-shadow:0 6px 20px rgba(0,0,0,0.08);"></div>
+                                    </div>
+                                    <span class="biorad-hint" id="powerbiWorkspaceLoadingHint">Loading workspaces...</span>
+                                </div>
+                                <div class="biorad-field-group">
+                                    <label class="biorad-label">Power BI Report</label>
+                                    <div style="position:relative;">
+                                        <input type="text" id="powerbiReportSearchInput" class="biorad-input" placeholder="Select a workspace first..." autocomplete="off" disabled oninput="filterPowerBiReports(this.value)" onfocus="filterPowerBiReports(this.value)">
+                                        <input type="hidden" id="selectedPowerBiReportId">
+                                        <input type="hidden" id="selectedPowerBiReportName">
+                                        <input type="hidden" id="selectedPowerBiEmbedUrl">
+                                        <div id="powerbiReportSearchResults" style="display:none;position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #DCDCDC;border-radius:8px;margin-top:4px;max-height:220px;overflow-y:auto;z-index:20;box-shadow:0 6px 20px rgba(0,0,0,0.08);"></div>
+                                    </div>
+                                    <span class="biorad-hint" id="powerbiReportLoadingHint"></span>
+                                </div>
+                            </div>
+
+                            <!-- SharePoint sub-panel (backend not built yet — UI placeholder only) -->
+                            <div id="sharepointConnectorPanel" style="display:none;">
+                                <span onclick="showConnectorChooser()" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#797979;cursor:pointer;margin-bottom:14px;"><i class="fas fa-arrow-left"></i> Back</span>
+                                <div style="text-align:center;padding:30px 10px;color:#797979;">
+                                    <i class="fas fa-tools" style="font-size:26px;margin-bottom:12px;color:#C9C9C9;"></i>
+                                    <p style="font-size:13px;margin:0;">SharePoint connector is coming soon.</p>
+                                </div>
+                            </div>
+
                         </div>
                     </div>
 
@@ -774,8 +830,13 @@
     }
 
     let activeModalTab = 'content';
+    let activeConnectorType = null; // 'jira' | 'powerbi' | 'sharepoint' | null (chooser)
     let jiraDashboardsList = [];
     let jiraDashboardsLoaded = false;
+    let powerbiWorkspacesList = [];
+    let powerbiWorkspacesLoaded = false;
+    let powerbiReportsList = [];
+    let powerbiReportsLoadedForWorkspace = null;
 
     function switchPushTab(tab) {
         activeModalTab = tab;
@@ -791,12 +852,53 @@
         document.getElementById('contentPanel').style.display = tab === 'content' ? 'block' : 'none';
         document.getElementById('connectorsPanel').style.display = tab === 'connectors' ? 'block' : 'none';
 
-        const submitBtn = document.getElementById('btnPushContent');
-        submitBtn.querySelector('.btn-text').textContent = tab === 'connectors' ? 'Push Dashboard' : 'Push Content';
-        submitBtn.onclick = tab === 'connectors' ? pushBulkDashboard : pushBulkContent;
+        if (tab === 'connectors') {
+            showConnectorChooser();
+        } else {
+            const submitBtn = document.getElementById('btnPushContent');
+            submitBtn.querySelector('.btn-text').textContent = 'Push Content';
+            submitBtn.onclick = pushBulkContent;
+            submitBtn.disabled = false;
+        }
+    }
 
-        if (tab === 'connectors' && !jiraDashboardsLoaded) {
-            loadJiraDashboardsForModal();
+    // Shows the Jira / Power BI / SharePoint chooser and hides whichever
+    // connector-specific panel was open.
+    function showConnectorChooser() {
+        activeConnectorType = null;
+        document.getElementById('connectorChooser').style.display = 'flex';
+        document.getElementById('jiraConnectorPanel').style.display = 'none';
+        document.getElementById('powerbiConnectorPanel').style.display = 'none';
+        document.getElementById('sharepointConnectorPanel').style.display = 'none';
+
+        const submitBtn = document.getElementById('btnPushContent');
+        submitBtn.querySelector('.btn-text').textContent = 'Push Dashboard';
+        submitBtn.onclick = null;
+        submitBtn.disabled = true;
+    }
+
+    function selectConnectorType(type) {
+        activeConnectorType = type;
+        document.getElementById('connectorChooser').style.display = 'none';
+
+        const submitBtn = document.getElementById('btnPushContent');
+        submitBtn.disabled = false;
+
+        if (type === 'jira') {
+            document.getElementById('jiraConnectorPanel').style.display = 'block';
+            submitBtn.querySelector('.btn-text').textContent = 'Push Dashboard';
+            submitBtn.onclick = pushBulkDashboard;
+            if (!jiraDashboardsLoaded) loadJiraDashboardsForModal();
+        } else if (type === 'powerbi') {
+            document.getElementById('powerbiConnectorPanel').style.display = 'block';
+            submitBtn.querySelector('.btn-text').textContent = 'Push Report';
+            submitBtn.onclick = pushBulkPowerBiReport;
+            if (!powerbiWorkspacesLoaded) loadPowerBiWorkspacesForModal();
+        } else if (type === 'sharepoint') {
+            document.getElementById('sharepointConnectorPanel').style.display = 'block';
+            submitBtn.querySelector('.btn-text').textContent = 'Push Dashboard';
+            submitBtn.onclick = null;
+            submitBtn.disabled = true; // no backend yet
         }
     }
 
@@ -891,6 +993,180 @@
         } finally {
             submitBtn.disabled = false;
             submitBtn.querySelector('.btn-text').textContent = activeModalTab === 'connectors' ? 'Push Dashboard' : 'Push Content';
+        }
+    }
+
+    // ─── POWER BI: workspace + report search (mirrors the Jira flow above) ──
+    async function loadPowerBiWorkspacesForModal() {
+        const hint = document.getElementById('powerbiWorkspaceLoadingHint');
+        try {
+            const res = await fetch('{{ route('powerbi.workspaces') }}', { headers: { 'Accept': 'application/json' } });
+            const data = await res.json();
+
+            if (!res.ok || !data.success) {
+                hint.textContent = data.message || 'Power BI is not connected. Connect it from the Connectors page first.';
+                return;
+            }
+
+            powerbiWorkspacesList = data.workspaces || [];
+            powerbiWorkspacesLoaded = true;
+            hint.textContent = `${powerbiWorkspacesList.length} workspace(s) available — start typing to search.`;
+        } catch (e) {
+            hint.textContent = 'Failed to load workspaces.';
+        }
+    }
+
+    function filterPowerBiWorkspaces(query) {
+        const resultsBox = document.getElementById('powerbiWorkspaceSearchResults');
+        const q = query.trim().toLowerCase();
+
+        const matches = q
+            ? powerbiWorkspacesList.filter(w => w.name.toLowerCase().includes(q))
+            : powerbiWorkspacesList;
+
+        if (!matches.length) {
+            resultsBox.innerHTML = '<div style="padding:10px 14px;color:#999;font-size:12.5px;">No workspaces found</div>';
+        } else {
+            resultsBox.innerHTML = matches.map(w => `
+                <div onclick="selectPowerBiWorkspace('${w.id}', '${w.name.replace(/'/g, "\\'")}')"
+                     style="padding:10px 14px;font-size:13px;cursor:pointer;border-bottom:1px solid #F2F2F2;"
+                     onmouseover="this.style.background='#F6FAF8'" onmouseout="this.style.background='#fff'">
+                    ${w.name}
+                </div>
+            `).join('');
+        }
+        resultsBox.style.display = 'block';
+    }
+
+    function selectPowerBiWorkspace(id, name) {
+        document.getElementById('selectedPowerBiWorkspaceId').value = id;
+        document.getElementById('powerbiWorkspaceSearchInput').value = name;
+        document.getElementById('powerbiWorkspaceSearchResults').style.display = 'none';
+
+        // Changing workspace invalidates whatever report was picked before.
+        document.getElementById('selectedPowerBiReportId').value = '';
+        document.getElementById('selectedPowerBiReportName').value = '';
+        document.getElementById('selectedPowerBiEmbedUrl').value = '';
+        const reportInput = document.getElementById('powerbiReportSearchInput');
+        reportInput.value = '';
+        reportInput.disabled = false;
+        reportInput.placeholder = 'Search reports...';
+
+        powerbiReportsLoadedForWorkspace = null;
+        loadPowerBiReportsForModal(id);
+    }
+
+    async function loadPowerBiReportsForModal(workspaceId) {
+        const hint = document.getElementById('powerbiReportLoadingHint');
+        hint.textContent = 'Loading reports...';
+        try {
+            const res = await fetch('{{ url('/connectors/powerbi/workspaces') }}/' + encodeURIComponent(workspaceId) + '/reports', { headers: { 'Accept': 'application/json' } });
+            const data = await res.json();
+
+            if (!res.ok || !data.success) {
+                hint.textContent = data.message || 'Failed to load reports for this workspace.';
+                return;
+            }
+
+            powerbiReportsList = data.reports || [];
+            powerbiReportsLoadedForWorkspace = workspaceId;
+            hint.textContent = `${powerbiReportsList.length} report(s) available — start typing to search.`;
+        } catch (e) {
+            hint.textContent = 'Failed to load reports.';
+        }
+    }
+
+    function filterPowerBiReports(query) {
+        if (!powerbiReportsLoadedForWorkspace) return;
+
+        const resultsBox = document.getElementById('powerbiReportSearchResults');
+        const q = query.trim().toLowerCase();
+
+        const matches = q
+            ? powerbiReportsList.filter(r => r.name.toLowerCase().includes(q))
+            : powerbiReportsList;
+
+        if (!matches.length) {
+            resultsBox.innerHTML = '<div style="padding:10px 14px;color:#999;font-size:12.5px;">No reports found</div>';
+        } else {
+            resultsBox.innerHTML = matches.map(r => `
+                <div onclick="selectPowerBiReport('${r.id}', '${r.name.replace(/'/g, "\\'")}', '${(r.embedUrl || '').replace(/'/g, "\\'")}')"
+                     style="padding:10px 14px;font-size:13px;cursor:pointer;border-bottom:1px solid #F2F2F2;"
+                     onmouseover="this.style.background='#F6FAF8'" onmouseout="this.style.background='#fff'">
+                    ${r.name}
+                </div>
+            `).join('');
+        }
+        resultsBox.style.display = 'block';
+    }
+
+    function selectPowerBiReport(id, name, embedUrl) {
+        document.getElementById('selectedPowerBiReportId').value = id;
+        document.getElementById('selectedPowerBiReportName').value = name;
+        document.getElementById('selectedPowerBiEmbedUrl').value = embedUrl;
+        document.getElementById('powerbiReportSearchInput').value = name;
+        document.getElementById('powerbiReportSearchResults').style.display = 'none';
+    }
+
+    document.addEventListener('click', function (e) {
+        const wrap = document.getElementById('powerbiWorkspaceSearchInput');
+        const results = document.getElementById('powerbiWorkspaceSearchResults');
+        if (wrap && results && !wrap.contains(e.target) && !results.contains(e.target)) {
+            results.style.display = 'none';
+        }
+
+        const reportWrap = document.getElementById('powerbiReportSearchInput');
+        const reportResults = document.getElementById('powerbiReportSearchResults');
+        if (reportWrap && reportResults && !reportWrap.contains(e.target) && !reportResults.contains(e.target)) {
+            reportResults.style.display = 'none';
+        }
+    });
+
+    async function pushBulkPowerBiReport() {
+        const reportId = document.getElementById('selectedPowerBiReportId').value;
+        const workspaceId = document.getElementById('selectedPowerBiWorkspaceId').value;
+        const reportName = document.getElementById('selectedPowerBiReportName').value;
+        const embedUrl = document.getElementById('selectedPowerBiEmbedUrl').value;
+        const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+        const submitBtn = document.getElementById('btnPushContent');
+
+        if (!selectedDeviceIds.length) { showNotification('⚠️ No target screens flagged.', 'error'); return; }
+        if (!reportId || !workspaceId || !embedUrl) { showNotification('⚠️ Please select a Power BI report.', 'error'); return; }
+
+        submitBtn.disabled = true;
+        submitBtn.querySelector('.btn-text').textContent = 'Pushing...';
+        showLoadingOverlay('Pushing report to selected devices...');
+
+        try {
+            const res = await fetch('{{ route('powerbi.assign-report') }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                body: JSON.stringify({
+                    report_id: reportId,
+                    workspace_id: workspaceId,
+                    report_name: reportName,
+                    embed_url: embedUrl,
+                    device_ids: selectedDeviceIds,
+                }),
+            });
+            const data = await res.json();
+            hideLoadingOverlay();
+
+            if (res.ok && data.success) {
+                showNotification('🚀 ' + data.message);
+                bootstrap.Modal.getInstance(document.getElementById('pushContentModal')).hide();
+                document.querySelectorAll('.row-checkbox').forEach(cb => cb.checked = false);
+                updateSelectedCount();
+                window.location.reload();
+            } else {
+                showNotification('❌ ' + (data.message || 'Push failed.'), 'error');
+            }
+        } catch (e) {
+            hideLoadingOverlay();
+            showNotification('❌ Communication drop during background data request.', 'error');
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.querySelector('.btn-text').textContent = 'Push Report';
         }
     }
 

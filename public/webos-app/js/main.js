@@ -11,6 +11,7 @@ const canvas = document.getElementById('displayCanvas');
 const video = document.getElementById('displayVideo');
 const jiraDashboardEl = document.getElementById('jiraDashboard');
 const jiraDashboardImageEl = document.getElementById('jiraDashboardImage');
+const powerbiReportEl = document.getElementById('powerbiReport');
 const messageDiv = document.getElementById('message');
 const locationDisplay = document.getElementById('location-display');
 const ctx = canvas.getContext('2d');
@@ -539,6 +540,12 @@ if (jiraDashboardId) {
 
     showJiraDashboard(String(regData.jira.dashboard_id));
     return;
+} else if (regData.powerbi?.report_id) {
+
+    console.log('[PowerBI] Opening live Power BI report:', regData.powerbi.report_id);
+
+    showPowerBiReport(deviceId);
+    return;
 } else {
 
         console.warn('[Jira] Dashboard unavailable - showing normal content');
@@ -693,6 +700,15 @@ function connectWebSocket(deviceId, deviceAuthUrl) {
 
                 return;
             }
+              // ==========================================
+            // POWER BI REPORT
+            // ==========================================
+            if (payload.type === 'powerbi_report') {
+                stopSlideshow();
+                console.log('[PowerBI] Report assignment received:', payload.image_url);
+                showPowerBiReport(deviceId);
+                return;
+            }
 
             // ==========================================
             // DEFAULT CONTENT
@@ -841,6 +857,7 @@ function showJiraDashboard(dashboardId) {
         video.srcObject = null;
     }
     stopSlideshow();
+    closePowerBiReport();
 
     currentJiraDashboardId = dashboardId;
     clearInterval(jiraRefreshTimer);
@@ -878,6 +895,71 @@ function closeJiraDashboard() {
     jiraDashboardImageEl.removeAttribute('src');
 }
 
+let powerbiReportInstance = null;
+let powerbiRefreshTimer = null;
+const POWERBI_REFRESH_INTERVAL_MS = 45 * 60 * 1000;
+
+async function showPowerBiReport(deviceId) {
+    try {
+        const res = await fetch(`${CONFIG.BACKEND_HOST}/connectors/powerbi/device/${encodeURIComponent(deviceId)}`);
+        if (!res.ok) { console.warn('[PowerBI] Failed to fetch embed config, status:', res.status); return; }
+
+        const data = await res.json();
+        if (!data.success) { console.warn('[PowerBI] No report assigned or not connected:', data.message); return; }
+
+        if (peerConnection) {
+            peerConnection.close();
+            peerConnection = null;
+            video.srcObject = null;
+        }
+        stopSlideshow();
+        closeJiraDashboard();
+
+        qrScreen.style.display = 'none';
+        contentScreen.style.display = 'flex';
+        messageDiv.style.display = 'none';
+        canvas.style.display = 'none';
+        video.pause();
+        video.style.display = 'none';
+        powerbiReportEl.style.display = 'block';
+
+        const embedConfig = {
+            type: 'report',
+            id: data.report_id,
+            embedUrl: data.embed_url,
+            accessToken: data.access_token,
+            tokenType: window['powerbi-client'].models.TokenType[data.token_type],
+            settings: {
+                panes: { filters: { visible: false }, pageNavigation: { visible: false } },
+                background: window['powerbi-client'].models.BackgroundType.Transparent,
+            },
+        };
+
+        if (powerbiReportInstance) {
+            powerbiReportInstance.setAccessToken(data.access_token);
+        } else {
+            powerbiReportInstance = window.powerbi.embed(powerbiReportEl, embedConfig);
+        }
+
+        clearInterval(powerbiRefreshTimer);
+        powerbiRefreshTimer = setInterval(() => showPowerBiReport(deviceId), POWERBI_REFRESH_INTERVAL_MS);
+
+        console.log('[PowerBI] Report embedded:', data.report_id);
+    } catch (err) {
+        console.error('[PowerBI] Failed to embed report:', err);
+    }
+}
+
+function closePowerBiReport() {
+    clearInterval(powerbiRefreshTimer);
+    powerbiRefreshTimer = null;
+    if (powerbiReportInstance && window.powerbi) {
+        try { window.powerbi.reset(powerbiReportEl); } catch (e) {}
+    }
+    powerbiReportInstance = null;
+    powerbiReportEl.style.display = 'none';
+}
+
 
 // ==========================================
 // 7. Data Sync (Register & Render Engines)
@@ -904,6 +986,7 @@ async function registerDevice(deviceId, hardwareInfo) {
 
 async function renderImageOnCanvas(imageUrl, quiet = false) { // added async
     closeJiraDashboard();
+    closePowerBiReport();
     if (peerConnection) {
         peerConnection.close();
         peerConnection = null;
@@ -946,6 +1029,7 @@ async function renderImageOnCanvas(imageUrl, quiet = false) { // added async
 
 async function renderVideo(videoUrl, onEndedCallback = null) {
     closeJiraDashboard();
+    closePowerBiReport();
     if (peerConnection) {
         peerConnection.close();
         peerConnection = null;
@@ -1000,6 +1084,7 @@ function setupScreenShareReceiver(deviceId) {
     peerConnection.ontrack = (event) => {
         console.log('Received remote stream');
         closeJiraDashboard();
+        closePowerBiReport();
         qrScreen.style.display = 'none';
         contentScreen.style.display = 'flex';
         messageDiv.style.display = 'none';
@@ -1272,6 +1357,7 @@ function renderSlideVideo(videoUrl) {
 
 function renderImageOnCanvasQuiet(imageUrl) {
     closeJiraDashboard();
+    closePowerBiReport();
     if (peerConnection) {
         peerConnection.close();
         peerConnection = null;

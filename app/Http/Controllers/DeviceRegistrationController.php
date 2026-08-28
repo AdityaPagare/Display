@@ -149,6 +149,11 @@ class DeviceRegistrationController extends Controller
         'dashboard_id' => $device->jira_dashboard_id,
     ]
     : null,
+            'powerbi' => $device->last_content_type === 'powerbi_report'
+    ? [
+        'report_id' => $device->powerbi_report_id,
+    ]
+    : null,
         ]);
 
         

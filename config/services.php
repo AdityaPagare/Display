@@ -53,4 +53,19 @@ return [
         'accessible_resources_url' => 'https://api.atlassian.com/oauth/token/accessible-resources',
     ],
 
+    // Power BI delegated OAuth 2.0 configuration (Azure AD)
+'powerbi' => [
+    'client_id' => env('POWERBI_CLIENT_ID'),
+    'client_secret' => env('POWERBI_CLIENT_SECRET'),
+    'tenant_id' => env('POWERBI_TENANT_ID'),
+    'redirect_uri' => env('POWERBI_REDIRECT_URI'),
+    'scope' => env(
+        'POWERBI_SCOPE',
+        'https://analysis.windows.net/powerbi/api/Report.Read.All ' .
+        'https://analysis.windows.net/powerbi/api/Dashboard.Read.All ' .
+        'https://analysis.windows.net/powerbi/api/Workspace.Read.All ' .
+        'offline_access openid profile'
+    ),
+],
+
 ];

@@ -41,6 +41,10 @@ class Device extends Model implements Authenticatable, JWTSubject
         'last_seen_at',
         'last_sequence_id',
         'jira_dashboard_id',
+        'powerbi_report_id',
+        'powerbi_workspace_id',
+        'powerbi_report_name',
+        'powerbi_embed_url',
     ];
 
     protected $casts = [
