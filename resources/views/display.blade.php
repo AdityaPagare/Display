@@ -492,12 +492,34 @@
                                 </div>
                             </div>
 
-                            <!-- SharePoint sub-panel (backend not built yet — UI placeholder only) -->
+                            <!-- SharePoint sub-panel -->
                             <div id="sharepointConnectorPanel" style="display:none;">
                                 <span onclick="showConnectorChooser()" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:#797979;cursor:pointer;margin-bottom:14px;"><i class="fas fa-arrow-left"></i> Back</span>
-                                <div style="text-align:center;padding:30px 10px;color:#797979;">
-                                    <i class="fas fa-tools" style="font-size:26px;margin-bottom:12px;color:#C9C9C9;"></i>
-                                    <p style="font-size:13px;margin:0;">SharePoint connector is coming soon.</p>
+                                <div class="biorad-field-group">
+                                    <label class="biorad-label">SharePoint Site</label>
+                                    <div style="position:relative;">
+                                        <input type="text" id="sharepointSiteSearchInput" class="biorad-input" placeholder="Search sites..." autocomplete="off" oninput="filterSharePointSites(this.value)" onfocus="filterSharePointSites(this.value)">
+                                        <input type="hidden" id="selectedSharePointSiteId">
+                                        <div id="sharepointSiteSearchResults" style="display:none;position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #DCDCDC;border-radius:8px;margin-top:4px;max-height:220px;overflow-y:auto;z-index:20;box-shadow:0 6px 20px rgba(0,0,0,0.08);"></div>
+                                    </div>
+                                    <span class="biorad-hint" id="sharepointSiteLoadingHint">Loading sites...</span>
+                                </div>
+                                <div class="biorad-field-group">
+                                    <label class="biorad-label">File</label>
+                                    <div style="position:relative;">
+                                        <input type="text" id="sharepointFileSearchInput" class="biorad-input" placeholder="Select a site first..." autocomplete="off" disabled oninput="filterSharePointFiles(this.value)" onfocus="filterSharePointFiles(this.value)">
+                                        <input type="hidden" id="selectedSharePointItemId">
+                                        <input type="hidden" id="selectedSharePointDriveId">
+                                        <input type="hidden" id="selectedSharePointFileName">
+                                        <div id="sharepointFileSearchResults" style="display:none;position:absolute;top:100%;left:0;right:0;background:#fff;border:1px solid #DCDCDC;border-radius:8px;margin-top:4px;max-height:280px;overflow-y:auto;z-index:20;box-shadow:0 6px 20px rgba(0,0,0,0.08);"></div>
+                                    </div>
+                                    <div id="sharepointSelectedImagesChips" style="display:none;flex-wrap:wrap;gap:6px;margin-top:10px;"></div>
+                                    <span class="biorad-hint" id="sharepointFileLoadingHint">Click a folder to browse into it, a document to select it, or check off images to build a slideshow.</span>
+                                </div>
+                                <div class="biorad-field-group" id="sharepointDurationGroup" style="display:none;">
+                                    <label class="biorad-label">Slideshow Duration (seconds per image)</label>
+                                    <input type="number" id="sharepointSlideDuration" class="biorad-input" value="8" min="2" max="300" style="max-width:160px;">
+                                    <span class="biorad-hint" id="sharepointImageCountHint"></span>
                                 </div>
                             </div>
 
@@ -837,6 +859,12 @@
     let powerbiWorkspacesLoaded = false;
     let powerbiReportsList = [];
     let powerbiReportsLoadedForWorkspace = null;
+    let sharepointSitesList = [];
+    let sharepointSitesLoaded = false;
+    let sharepointItemsList = [];
+    let sharepointFolderStack = []; // [{ folderId, label }] — empty = at site root
+    let sharepointSelectedImages = []; // [{ item_id, name }] — building a slideshow
+    let sharepointCurrentDriveId = null; // drive_id of the site's default document library, from the last files() response
 
     function switchPushTab(tab) {
         activeModalTab = tab;
@@ -896,9 +924,9 @@
             if (!powerbiWorkspacesLoaded) loadPowerBiWorkspacesForModal();
         } else if (type === 'sharepoint') {
             document.getElementById('sharepointConnectorPanel').style.display = 'block';
-            submitBtn.querySelector('.btn-text').textContent = 'Push Dashboard';
-            submitBtn.onclick = null;
-            submitBtn.disabled = true; // no backend yet
+            submitBtn.onclick = pushBulkSharePointContent;
+            updateSharePointDurationUI(); // sets the correct Push File/Push Slideshow label
+            if (!sharepointSitesLoaded) loadSharePointSitesForModal();
         }
     }
 
@@ -1120,6 +1148,18 @@
         if (reportWrap && reportResults && !reportWrap.contains(e.target) && !reportResults.contains(e.target)) {
             reportResults.style.display = 'none';
         }
+
+        const siteWrap = document.getElementById('sharepointSiteSearchInput');
+        const siteResults = document.getElementById('sharepointSiteSearchResults');
+        if (siteWrap && siteResults && !siteWrap.contains(e.target) && !siteResults.contains(e.target)) {
+            siteResults.style.display = 'none';
+        }
+
+        const fileWrap = document.getElementById('sharepointFileSearchInput');
+        const fileResults = document.getElementById('sharepointFileSearchResults');
+        if (fileWrap && fileResults && !fileWrap.contains(e.target) && !fileResults.contains(e.target)) {
+            fileResults.style.display = 'none';
+        }
     });
 
     async function pushBulkPowerBiReport() {
@@ -1167,6 +1207,347 @@
         } finally {
             submitBtn.disabled = false;
             submitBtn.querySelector('.btn-text').textContent = 'Push Report';
+        }
+    }
+
+    // ─── SHAREPOINT: site + file search (mirrors the Jira/Power BI flows) ───
+    async function loadSharePointSitesForModal() {
+        const hint = document.getElementById('sharepointSiteLoadingHint');
+        try {
+            const res = await fetch('{{ route('sharepoint.sites') }}', { headers: { 'Accept': 'application/json' } });
+            const data = await res.json();
+
+            if (!res.ok || !data.success) {
+                hint.textContent = data.message || 'SharePoint is not connected. Connect it from the Connectors page first.';
+                return;
+            }
+
+            sharepointSitesList = data.sites || [];
+            sharepointSitesLoaded = true;
+            hint.textContent = `${sharepointSitesList.length} site(s) available — start typing to search.`;
+        } catch (e) {
+            hint.textContent = 'Failed to load sites.';
+        }
+    }
+
+    function filterSharePointSites(query) {
+        const resultsBox = document.getElementById('sharepointSiteSearchResults');
+        const q = query.trim().toLowerCase();
+
+        const matches = q
+            ? sharepointSitesList.filter(s => (s.displayName || s.name || '').toLowerCase().includes(q))
+            : sharepointSitesList;
+
+        if (!matches.length) {
+            resultsBox.innerHTML = '<div style="padding:10px 14px;color:#999;font-size:12.5px;">No sites found</div>';
+        } else {
+            resultsBox.innerHTML = matches.map(s => `
+                <div onclick="selectSharePointSite('${s.id}', '${(s.displayName || s.name || '').replace(/'/g, "\\'")}')"
+                     style="padding:10px 14px;font-size:13px;cursor:pointer;border-bottom:1px solid #F2F2F2;"
+                     onmouseover="this.style.background='#F6FAF8'" onmouseout="this.style.background='#fff'">
+                    ${s.displayName || s.name}
+                </div>
+            `).join('');
+        }
+        resultsBox.style.display = 'block';
+    }
+
+    function selectSharePointSite(id, name) {
+        document.getElementById('selectedSharePointSiteId').value = id;
+        document.getElementById('sharepointSiteSearchInput').value = name;
+        document.getElementById('sharepointSiteSearchResults').style.display = 'none';
+
+        // Changing site invalidates whatever file/folder position was picked before.
+        document.getElementById('selectedSharePointItemId').value = '';
+        document.getElementById('selectedSharePointDriveId').value = '';
+        document.getElementById('selectedSharePointFileName').value = '';
+        const fileInput = document.getElementById('sharepointFileSearchInput');
+        fileInput.value = '';
+        fileInput.disabled = false;
+        fileInput.placeholder = 'Search files...';
+
+        sharepointFolderStack = [];
+        sharepointSelectedImages = [];
+        sharepointCurrentDriveId = null;
+        updateSharePointDurationUI();
+        loadSharePointFilesForModal(id, null);
+    }
+
+    // Shows/hides the slideshow-duration field and flips the Push button
+    // between "Push File" (single document selected) and "Push Slideshow"
+    // (one or more images checked off).
+    function updateSharePointDurationUI() {
+        const group = document.getElementById('sharepointDurationGroup');
+        const countHint = document.getElementById('sharepointImageCountHint');
+        const submitBtn = document.getElementById('btnPushContent');
+        const chipsBox = document.getElementById('sharepointSelectedImagesChips');
+
+        if (sharepointSelectedImages.length > 0) {
+            group.style.display = 'block';
+            countHint.textContent = `${sharepointSelectedImages.length} image(s) selected for the slideshow.`;
+            if (submitBtn) submitBtn.querySelector('.btn-text').textContent = 'Push Slideshow';
+
+            chipsBox.style.display = 'flex';
+            chipsBox.innerHTML = sharepointSelectedImages.map(img => `
+                <span style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;background:#F6FAF8;border:1px solid #DCEEE3;border-radius:999px;font-size:12px;color:#222;">
+                    🖼️ ${img.name}
+                    <i class="fas fa-times" style="cursor:pointer;color:#999;" onclick="removeSharePointImage('${img.item_id}')"></i>
+                </span>
+            `).join('');
+        } else {
+            group.style.display = 'none';
+            if (submitBtn) submitBtn.querySelector('.btn-text').textContent = 'Push File';
+
+            chipsBox.style.display = 'none';
+            chipsBox.innerHTML = '';
+        }
+    }
+
+    // Removes one image from the slideshow selection via its chip's × button.
+    function removeSharePointImage(itemId) {
+        sharepointSelectedImages = sharepointSelectedImages.filter(img => img.item_id !== itemId);
+        updateSharePointDurationUI();
+
+        const fileInput = document.getElementById('sharepointFileSearchInput');
+        if (fileInput.value) filterSharePointFiles(fileInput.value);
+    }
+
+    async function loadSharePointFilesForModal(siteId, folderId) {
+        const hint = document.getElementById('sharepointFileLoadingHint');
+        hint.textContent = 'Loading files...';
+        try {
+            const url = folderId
+                ? `{{ url('/connectors/sharepoint/sites') }}/${encodeURIComponent(siteId)}/files?folder_id=${encodeURIComponent(folderId)}`
+                : `{{ url('/connectors/sharepoint/sites') }}/${encodeURIComponent(siteId)}/files`;
+
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            const data = await res.json();
+
+            if (!res.ok || !data.success) {
+                hint.textContent = data.message || 'Failed to load files for this site.';
+                return;
+            }
+
+            sharepointItemsList = data.items || [];
+            sharepointCurrentDriveId = sharepointItemsList.find(i => i.drive_id)?.drive_id || sharepointCurrentDriveId;
+            hint.textContent = sharepointFolderStack.length
+                ? `Inside "${sharepointFolderStack[sharepointFolderStack.length - 1].label}" — click a folder to browse, or a file to select it.`
+                : 'Clicking a folder browses into it. Clicking a file selects it.';
+        } catch (e) {
+            hint.textContent = 'Failed to load files.';
+        }
+    }
+
+    function filterSharePointFiles(query) {
+        const resultsBox = document.getElementById('sharepointFileSearchResults');
+        const q = query.trim().toLowerCase();
+
+        const matches = q
+            ? sharepointItemsList.filter(i => i.name.toLowerCase().includes(q))
+            : sharepointItemsList;
+
+        let html = '';
+
+        if (sharepointFolderStack.length) {
+            html += `
+                <div onclick="goBackSharePointFolder()"
+                     style="padding:10px 14px;font-size:13px;cursor:pointer;border-bottom:1px solid #F2F2F2;color:#555;"
+                     onmouseover="this.style.background='#F6FAF8'" onmouseout="this.style.background='#fff'">
+                    ⬅ Back
+                </div>
+            `;
+        }
+
+        if (!matches.length) {
+            html += '<div style="padding:10px 14px;color:#999;font-size:12.5px;">No files or folders found</div>';
+        } else {
+            html += matches.map(i => {
+                const isImage = !i.is_folder && i.mime_type && i.mime_type.startsWith('image/');
+                const nameEsc = i.name.replace(/'/g, "\\'");
+
+                if (isImage) {
+                    const checked = sharepointSelectedImages.some(img => img.item_id === i.id);
+                    return `
+                        <div onclick="toggleSharePointImage('${i.id}', '${nameEsc}')"
+                             style="padding:10px 14px;font-size:13px;cursor:pointer;border-bottom:1px solid #F2F2F2;display:flex;align-items:center;gap:8px;${checked ? 'background:#F6FAF8;' : ''}"
+                             onmouseover="this.style.background='#F6FAF8'" onmouseout="this.style.background='${checked ? '#F6FAF8' : '#fff'}'">
+                            <input type="checkbox" ${checked ? 'checked' : ''} style="pointer-events:none;margin:0;">
+                            🖼️ ${i.name}
+                        </div>
+                    `;
+                }
+
+                return `
+                    <div onclick="selectSharePointItem('${i.id}', '${nameEsc}', ${i.is_folder ? 'true' : 'false'}, '${(i.drive_id || '').replace(/'/g, "\\'")}')"
+                         style="padding:10px 14px;font-size:13px;cursor:pointer;border-bottom:1px solid #F2F2F2;"
+                         onmouseover="this.style.background='#F6FAF8'" onmouseout="this.style.background='#fff'">
+                        ${i.is_folder ? '📁' : '📄'} ${i.name}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        resultsBox.innerHTML = html;
+        resultsBox.style.display = 'block';
+    }
+
+    // Checking an image off adds it to the in-progress slideshow selection
+    // (and clears any single-document selection, since the two push modes
+    // are mutually exclusive). Unlike picking a document, this keeps the
+    // results list open so more images can be checked off.
+    function toggleSharePointImage(id, name) {
+        document.getElementById('selectedSharePointItemId').value = '';
+        document.getElementById('selectedSharePointDriveId').value = '';
+        document.getElementById('selectedSharePointFileName').value = '';
+
+        const existingIndex = sharepointSelectedImages.findIndex(img => img.item_id === id);
+        if (existingIndex >= 0) {
+            sharepointSelectedImages.splice(existingIndex, 1);
+        } else {
+            sharepointSelectedImages.push({ item_id: id, name });
+        }
+
+        updateSharePointDurationUI();
+
+        const fileInput = document.getElementById('sharepointFileSearchInput');
+        filterSharePointFiles(fileInput.value);
+    }
+
+    function goBackSharePointFolder() {
+        const siteId = document.getElementById('selectedSharePointSiteId').value;
+        sharepointFolderStack.pop();
+        const parent = sharepointFolderStack[sharepointFolderStack.length - 1];
+        const fileInput = document.getElementById('sharepointFileSearchInput');
+        fileInput.value = '';
+        loadSharePointFilesForModal(siteId, parent ? parent.folderId : null)
+            .then(() => filterSharePointFiles(''));
+    }
+
+    function selectSharePointItem(id, name, isFolder, driveId) {
+        const siteId = document.getElementById('selectedSharePointSiteId').value;
+        const fileInput = document.getElementById('sharepointFileSearchInput');
+
+        if (isFolder) {
+            sharepointFolderStack.push({ folderId: id, label: name });
+            fileInput.value = '';
+            loadSharePointFilesForModal(siteId, id).then(() => filterSharePointFiles(''));
+            return;
+        }
+
+        // Picking a single document is mutually exclusive with building a
+        // multi-image slideshow.
+        sharepointSelectedImages = [];
+        updateSharePointDurationUI();
+
+        document.getElementById('selectedSharePointItemId').value = id;
+        document.getElementById('selectedSharePointDriveId').value = driveId;
+        document.getElementById('selectedSharePointFileName').value = name;
+        fileInput.value = name;
+        document.getElementById('sharepointFileSearchResults').style.display = 'none';
+    }
+
+    // Dispatches to the slideshow push or the single-file push depending on
+    // what's currently selected.
+    async function pushBulkSharePointContent() {
+        if (sharepointSelectedImages.length > 0) {
+            return pushBulkSharePointSlideshow();
+        }
+        return pushBulkSharePointFile();
+    }
+
+    async function pushBulkSharePointFile() {
+        const siteId = document.getElementById('selectedSharePointSiteId').value;
+        const itemId = document.getElementById('selectedSharePointItemId').value;
+        const driveId = document.getElementById('selectedSharePointDriveId').value;
+        const fileName = document.getElementById('selectedSharePointFileName').value;
+        const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+        const submitBtn = document.getElementById('btnPushContent');
+
+        if (!selectedDeviceIds.length) { showNotification('⚠️ No target screens flagged.', 'error'); return; }
+        if (!siteId || !itemId || !driveId) { showNotification('⚠️ Please select a SharePoint file.', 'error'); return; }
+
+        submitBtn.disabled = true;
+        submitBtn.querySelector('.btn-text').textContent = 'Pushing...';
+        showLoadingOverlay('Pushing file to selected devices...');
+
+        try {
+            const res = await fetch('{{ route('sharepoint.assign-file') }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                body: JSON.stringify({
+                    site_id: siteId,
+                    drive_id: driveId,
+                    item_id: itemId,
+                    file_name: fileName,
+                    device_ids: selectedDeviceIds,
+                }),
+            });
+            const data = await res.json();
+            hideLoadingOverlay();
+
+            if (res.ok && data.success) {
+                showNotification('🚀 ' + data.message);
+                bootstrap.Modal.getInstance(document.getElementById('pushContentModal')).hide();
+                document.querySelectorAll('.row-checkbox').forEach(cb => cb.checked = false);
+                updateSelectedCount();
+                window.location.reload();
+            } else {
+                showNotification('❌ ' + (data.message || 'Push failed.'), 'error');
+            }
+        } catch (e) {
+            hideLoadingOverlay();
+            showNotification('❌ Communication drop during background data request.', 'error');
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.querySelector('.btn-text').textContent = 'Push File';
+        }
+    }
+
+    async function pushBulkSharePointSlideshow() {
+        const siteId = document.getElementById('selectedSharePointSiteId').value;
+        const driveId = document.getElementById('selectedSharePointDriveId').value || sharepointCurrentDriveId;
+        const durationSeconds = parseInt(document.getElementById('sharepointSlideDuration').value, 10) || 8;
+        const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
+        const submitBtn = document.getElementById('btnPushContent');
+
+        if (!selectedDeviceIds.length) { showNotification('⚠️ No target screens flagged.', 'error'); return; }
+        if (!siteId || !sharepointSelectedImages.length) { showNotification('⚠️ Please check off at least one image.', 'error'); return; }
+        if (!driveId) { showNotification('⚠️ Could not determine the SharePoint drive for these images.', 'error'); return; }
+
+        submitBtn.disabled = true;
+        submitBtn.querySelector('.btn-text').textContent = 'Pushing...';
+        showLoadingOverlay(`Downloading ${sharepointSelectedImages.length} image(s) and pushing slideshow...`);
+
+        try {
+            const res = await fetch('{{ route('sharepoint.assign-slideshow') }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrfToken },
+                body: JSON.stringify({
+                    site_id: siteId,
+                    drive_id: driveId,
+                    items: sharepointSelectedImages,
+                    duration_seconds: durationSeconds,
+                    device_ids: selectedDeviceIds,
+                }),
+            });
+            const data = await res.json();
+            hideLoadingOverlay();
+
+            if (res.ok && data.success) {
+                showNotification('🚀 ' + data.message);
+                bootstrap.Modal.getInstance(document.getElementById('pushContentModal')).hide();
+                document.querySelectorAll('.row-checkbox').forEach(cb => cb.checked = false);
+                updateSelectedCount();
+                window.location.reload();
+            } else {
+                showNotification('❌ ' + (data.message || 'Push failed.'), 'error');
+            }
+        } catch (e) {
+            hideLoadingOverlay();
+            showNotification('❌ Communication drop during background data request.', 'error');
+        } finally {
+            submitBtn.disabled = false;
+            submitBtn.querySelector('.btn-text').textContent = 'Push Slideshow';
         }
     }
 

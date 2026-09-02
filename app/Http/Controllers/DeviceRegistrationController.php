@@ -115,10 +115,20 @@ class DeviceRegistrationController extends Controller
         {
             $sequence = ContentSequence::with('items')->findOrFail($device->last_sequence_id);
 
-            $slideUrls = $sequence->items->map(function ($item) {
+                $slideUrls = $sequence->items->map(function ($item) {
+                // SharePoint-sourced images (see SharePointController::
+                // assignFolderSlideshow) are named with this prefix and
+                // aren't pre-cropped to a TV's aspect ratio the way manually
+                // uploaded content usually is, so they get letterboxed
+                // instead of stretched. Kept as a separate field rather than
+                // a URL query param, since the client signs the exact URL
+                // string for content.show's device-auth check.
+                $isSharePointImage = str_starts_with($item->filename, 'sharepoint_');
+
                 return [
                     'url'  => url("/storage/{$item->filename}"),
                     'type' => $item->type,
+                    'fit'  => $isSharePointImage ? 'contain' : null,
                 ];
             })->values()->toArray();
 
@@ -152,6 +162,11 @@ class DeviceRegistrationController extends Controller
             'powerbi' => $device->last_content_type === 'powerbi_report'
     ? [
         'report_id' => $device->powerbi_report_id,
+    ]
+    : null,
+            'sharepoint' => $device->last_content_type === 'sharepoint_file'
+    ? [
+        'item_id' => $device->sharepoint_item_id,
     ]
     : null,
         ]);
@@ -287,9 +302,18 @@ class DeviceRegistrationController extends Controller
             $sequence = ContentSequence::with('items')->findOrFail($request->sequence_id);
 
             $slideUrls = $sequence->items->map(function ($item) {
+                // SharePoint-sourced images aren't pre-cropped to a TV's
+                // aspect ratio the way manually uploaded content usually is,
+                // so they get letterboxed instead of stretched. Kept as a
+                // separate field rather than a URL query param, since the
+                // client signs the exact URL string for content.show's
+                // device-auth check.
+                $isSharePointImage = str_starts_with($item->filename, 'sharepoint_');
+
                 return [
                     'url'  => url("/storage/{$item->filename}"),
                     'type' => $item->type, // 'image' | 'video'
+                    'fit'  => $isSharePointImage ? 'contain' : null,
                 ];
             })->values()->toArray();
 

@@ -5,7 +5,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Laravel\Sanctum\HasApiTokens; 
+use Laravel\Sanctum\HasApiTokens;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Auth\Authenticatable as AuthenticatableTrait;
@@ -45,6 +45,10 @@ class Device extends Model implements Authenticatable, JWTSubject
         'powerbi_workspace_id',
         'powerbi_report_name',
         'powerbi_embed_url',
+        'sharepoint_site_id',
+        'sharepoint_drive_id',
+        'sharepoint_item_id',
+        'sharepoint_file_name',
     ];
 
     protected $casts = [

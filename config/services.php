@@ -54,18 +54,31 @@ return [
     ],
 
     // Power BI delegated OAuth 2.0 configuration (Azure AD)
-'powerbi' => [
-    'client_id' => env('POWERBI_CLIENT_ID'),
-    'client_secret' => env('POWERBI_CLIENT_SECRET'),
-    'tenant_id' => env('POWERBI_TENANT_ID'),
-    'redirect_uri' => env('POWERBI_REDIRECT_URI'),
-    'scope' => env(
-        'POWERBI_SCOPE',
-        'https://analysis.windows.net/powerbi/api/Report.Read.All ' .
-        'https://analysis.windows.net/powerbi/api/Dashboard.Read.All ' .
-        'https://analysis.windows.net/powerbi/api/Workspace.Read.All ' .
-        'offline_access openid profile'
-    ),
-],
+    'powerbi' => [
+        'client_id' => env('POWERBI_CLIENT_ID'),
+        'client_secret' => env('POWERBI_CLIENT_SECRET'),
+        'tenant_id' => env('POWERBI_TENANT_ID'),
+        'redirect_uri' => env('POWERBI_REDIRECT_URI'),
+        'scope' => env(
+            'POWERBI_SCOPE',
+            'https://analysis.windows.net/powerbi/api/Report.Read.All ' .
+                'https://analysis.windows.net/powerbi/api/Dashboard.Read.All ' .
+                'https://analysis.windows.net/powerbi/api/Workspace.Read.All ' .
+                'offline_access openid profile'
+        ),
+    ],
+    // SharePoint delegated OAuth 2.0 configuration (Azure AD / Microsoft Graph)
+    'sharepoint' => [
+        'client_id' => env('SHAREPOINT_CLIENT_ID'),
+        'client_secret' => env('SHAREPOINT_CLIENT_SECRET'),
+        'tenant_id' => env('SHAREPOINT_TENANT_ID'),
+        'redirect_uri' => env('SHAREPOINT_REDIRECT_URI'),
+        'scope' => env(
+            'SHAREPOINT_SCOPE',
+            'https://graph.microsoft.com/Sites.Read.All ' .
+                'https://graph.microsoft.com/Files.Read.All ' .
+                'offline_access openid profile'
+        ),
+    ],
 
 ];

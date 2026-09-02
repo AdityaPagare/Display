@@ -12,9 +12,29 @@ const video = document.getElementById('displayVideo');
 const jiraDashboardEl = document.getElementById('jiraDashboard');
 const jiraDashboardImageEl = document.getElementById('jiraDashboardImage');
 const powerbiReportEl = document.getElementById('powerbiReport');
+const sharepointFileEl = document.getElementById('sharepointFile');
+const sharepointFileFrameEl = document.getElementById('sharepointFileFrame');
 const messageDiv = document.getElementById('message');
 const locationDisplay = document.getElementById('location-display');
 const ctx = canvas.getContext('2d');
+
+// Draws `img` into `canvas` preserving its aspect ratio ("contain" fit),
+// centered with black letterbox bars — stretching to fill the canvas
+// (canvas.width x canvas.height) distorted any image whose aspect ratio
+// didn't exactly match the screen's.
+function drawImageContain(context, img, canvasEl) {
+    context.clearRect(0, 0, canvasEl.width, canvasEl.height);
+    context.fillStyle = '#000';
+    context.fillRect(0, 0, canvasEl.width, canvasEl.height);
+
+    const scale = Math.min(canvasEl.width / img.width, canvasEl.height / img.height);
+    const drawWidth = img.width * scale;
+    const drawHeight = img.height * scale;
+    const offsetX = (canvasEl.width - drawWidth) / 2;
+    const offsetY = (canvasEl.height - drawHeight) / 2;
+
+    context.drawImage(img, offsetX, offsetY, drawWidth, drawHeight);
+}
 
 let defaultContentUrl = null;
 
@@ -56,10 +76,13 @@ function getTizenUUID() {
 }
 
 function getBrowserFingerprint() {
-    let stored = localStorage.getItem('device_uuid');
+    // Prefixed so this simulated device doesn't collide with the webOS/Android
+    // test apps when all three are opened from the same browser/origin —
+    // localStorage is scoped per-origin, not per-app-path.
+    let stored = localStorage.getItem('tizen_device_uuid');
     if (!stored) {
         stored = crypto.randomUUID();
-        localStorage.setItem('device_uuid', stored);
+        localStorage.setItem('tizen_device_uuid', stored);
     }
     return stored;
 }
@@ -205,6 +228,11 @@ async function initApp() {
             return;
         }
 
+        if (regData.sharepoint?.item_id) {
+            showSharePointFile(deviceId);
+            return;
+        }
+
         if (regData.last_content_type === 'slideshow') {
             renderSlideshow(regData.last_content_url, regData.slide_duration_seconds);
         } else {
@@ -306,6 +334,9 @@ function connectWebSocket(deviceId, deviceAuthUrl) {
                 } else if (payload.type === 'powerbi_report') {
                     stopSlideshow();
                     showPowerBiReport(deviceId);
+                } else if (payload.type === 'sharepoint_file') {
+                    stopSlideshow();
+                    showSharePointFile(deviceId);
                 } else if (payload.type === 'default') {
                     stopSlideshow();
                     renderImageOnCanvas(defaultContentUrl); // no CONFIG.DEFAULT_CONTENT_URL needed — just use this variable
@@ -373,9 +404,10 @@ async function registerDevice(deviceId, hardwareInfo) {
     }
 }
 
-async function renderImageOnCanvas(imageUrl, quiet = false) { // added async
+async function renderImageOnCanvas(imageUrl, quiet = false, fit = null) { // added async
     closeJiraDashboard();
     closePowerBiReport();
+    closeSharePointFile();
     if (peerConnection) {
         peerConnection.close();
         peerConnection = null;
@@ -401,8 +433,15 @@ async function renderImageOnCanvas(imageUrl, quiet = false) { // added async
         img.onload = () => {
             if (!quiet) hideContentLoading();
             canvas.style.display = 'block';
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            // Only SharePoint-sourced slideshow images carry fit === 'contain'
+            // (see showSlide()) — regular uploaded content keeps the original
+            // fill-the-screen behavior it always had.
+            if (fit === 'contain') {
+                drawImageContain(ctx, img, canvas);
+            } else {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            }
             URL.revokeObjectURL(blobUrl); // fine here — image is already decoded/drawn by this point
         };
         img.onerror = (e) => {
@@ -419,6 +458,7 @@ async function renderImageOnCanvas(imageUrl, quiet = false) { // added async
 async function renderVideo(videoUrl, onEndedCallback = null) {
     closeJiraDashboard();
     closePowerBiReport();
+    closeSharePointFile();
     if (peerConnection) {
         peerConnection.close();
         peerConnection = null;
@@ -474,6 +514,7 @@ function setupScreenShareReceiver(deviceId) {
         console.log('Received remote stream');
         closeJiraDashboard();
         closePowerBiReport();
+        closeSharePointFile();
         qrScreen.style.display = 'none';
         contentScreen.style.display = 'flex';
         messageDiv.style.display = 'none';
@@ -538,19 +579,19 @@ function showTopBar() {
 
 function saveDeviceSecret(secret,token) {
     try {
-        localStorage.setItem('device_secret', secret);
-        localStorage.setItem('device_token', token);
+        localStorage.setItem('tizen_device_secret', secret);
+        localStorage.setItem('tizen_device_token', token);
     } catch (e) {
         console.error('Failed to save device secret and token:', e);
     }
 }
 
 function getStoredDeviceSecret() {
-    return localStorage.getItem('device_secret'); // synchronous, no need to await
+    return localStorage.getItem('tizen_device_secret'); // synchronous, no need to await
 }
 
 function getStoredDeviceToken() {
-    return localStorage.getItem('device_token');
+    return localStorage.getItem('tizen_device_token');
 }
 
 async function hmacSha256(message, secret) {
@@ -683,7 +724,7 @@ async function ensureFreshToken(deviceId) {
             const res = await signedFetch(`${CONFIG.BACKEND_HOST}/api/devices/${deviceId}/refresh-token`, {});
             if (res.ok) {
                 const data = await res.json();
-                saveDeviceCredentials(secret, data.device_token);
+                saveDeviceSecret(secret, data.device_token);
                 console.log('Device token refreshed.');
             } else {
                 console.warn('Token refresh failed:', res.status);
@@ -716,7 +757,7 @@ function showSlide(isFirst = false) {
     if (item.type === 'video') {
         renderSlideVideo(item.url);
     } else {
-        renderImageOnCanvas(item.url, !isFirst);
+        renderImageOnCanvas(item.url, !isFirst, item.fit);
         slideshowTimer = setTimeout(advanceSlide, slideshowDuration * 1000);
     }
 }
@@ -747,6 +788,7 @@ function renderSlideVideo(videoUrl) {
 function renderImageOnCanvasQuiet(imageUrl) {
     closeJiraDashboard();
     closePowerBiReport();
+    closeSharePointFile();
     if (peerConnection) {
         peerConnection.close();
         peerConnection = null;
@@ -882,6 +924,7 @@ function showJiraDashboard(dashboardId) {
     }
     stopSlideshow();
     closePowerBiReport();
+    closeSharePointFile();
 
     currentJiraDashboardId = dashboardId;
     clearInterval(jiraRefreshTimer);
@@ -938,6 +981,7 @@ async function showPowerBiReport(deviceId) {
         }
         stopSlideshow();
         closeJiraDashboard();
+        closeSharePointFile();
 
         qrScreen.style.display = 'none';
         contentScreen.style.display = 'flex';
@@ -982,4 +1026,52 @@ function closePowerBiReport() {
     }
     powerbiReportInstance = null;
     powerbiReportEl.style.display = 'none';
+}
+
+// ==========================================
+// SharePoint File — live embed (Graph preview iframe)
+// ==========================================
+let sharepointRefreshTimer = null;
+const SHAREPOINT_REFRESH_INTERVAL_MS = 30 * 60 * 1000;
+
+async function showSharePointFile(deviceId) {
+    try {
+        const res = await fetch(`${CONFIG.BACKEND_HOST}/connectors/sharepoint/device/${encodeURIComponent(deviceId)}`);
+        if (!res.ok) { console.warn('[SharePoint] Failed to fetch embed config, status:', res.status); return; }
+
+        const data = await res.json();
+        if (!data.success || !data.embed_url) { console.warn('[SharePoint] No file assigned or not connected:', data.message); return; }
+
+        if (peerConnection) {
+            peerConnection.close();
+            peerConnection = null;
+            video.srcObject = null;
+        }
+        stopSlideshow();
+        closeJiraDashboard();
+        closePowerBiReport();
+
+        qrScreen.style.display = 'none';
+        contentScreen.style.display = 'flex';
+        messageDiv.style.display = 'none';
+        canvas.style.display = 'none';
+        video.pause();
+        video.style.display = 'none';
+        sharepointFileEl.style.display = 'block';
+        sharepointFileFrameEl.src = data.embed_url;
+
+        clearInterval(sharepointRefreshTimer);
+        sharepointRefreshTimer = setInterval(() => showSharePointFile(deviceId), SHAREPOINT_REFRESH_INTERVAL_MS);
+
+        console.log('[SharePoint] File embedded:', data.file_name);
+    } catch (err) {
+        console.error('[SharePoint] Failed to embed file:', err);
+    }
+}
+
+function closeSharePointFile() {
+    clearInterval(sharepointRefreshTimer);
+    sharepointRefreshTimer = null;
+    sharepointFileFrameEl.src = 'about:blank';
+    sharepointFileEl.style.display = 'none';
 }
